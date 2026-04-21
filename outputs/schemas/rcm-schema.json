@@ -1,0 +1,98 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "RCM Output",
+  "description": "Three-stage Risk Control Matrix output schema",
+  "type": "object",
+  "required": ["rcm_version", "generated_at", "risks"],
+  "properties": {
+    "rcm_version": { "type": "string" },
+    "generated_at": { "type": "string", "format": "date-time" },
+    "risks": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["risk_id", "stage1", "stage2"],
+        "properties": {
+
+          "risk_id": { "type": "string", "pattern": "^RISK-[0-9]{4}$" },
+
+          "stage1": {
+            "type": "object",
+            "required": ["process_id", "process_name", "objective", "cause", "event", "impact", "risk_category", "source_use_cases"],
+            "properties": {
+              "process_id":       { "type": "string" },
+              "process_name":     { "type": "string" },
+              "objective":        { "type": "string" },
+              "cause":            { "type": "string" },
+              "event":            { "type": "string" },
+              "impact":           { "type": "string" },
+              "risk_statement":   { "type": "string" },
+              "risk_category":    { "type": "string", "enum": ["Operational", "Financial Reporting", "Compliance", "Strategic"] },
+              "source_use_cases": { "type": "array", "items": { "type": "string" }, "minItems": 1 }
+            }
+          },
+
+          "stage2": {
+            "type": "object",
+            "required": ["inherent_impact", "inherent_likelihood", "inherent_risk_score", "controls", "preliminary_residual_risk"],
+            "properties": {
+              "inherent_impact":          { "type": "integer", "minimum": 1, "maximum": 5 },
+              "inherent_likelihood":      { "type": "integer", "minimum": 1, "maximum": 5 },
+              "inherent_risk_score":      { "type": "integer", "minimum": 1, "maximum": 25 },
+              "preliminary_residual_risk":{ "type": "number" },
+              "design_gap":              { "type": "boolean" },
+              "controls": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "object",
+                  "required": ["control_id", "description", "who", "what", "when", "where", "how", "why", "evidence", "execution_type", "nature", "significance", "control_strength"],
+                  "properties": {
+                    "control_id":     { "type": "string", "pattern": "^CTRL-[0-9]{4}$" },
+                    "description":    { "type": "string" },
+                    "who":            { "type": "string" },
+                    "what":           { "type": "string" },
+                    "when":           { "type": "string" },
+                    "where":          { "type": "string" },
+                    "how":            { "type": "string" },
+                    "why":            { "type": "string" },
+                    "evidence":       { "type": "string" },
+                    "execution_type": { "type": "string", "enum": ["Manual", "IT-Dependent", "Automated"] },
+                    "nature":         { "type": "string", "enum": ["Preventive", "Detective"] },
+                    "significance":   { "type": "string", "enum": ["Key", "Non-Key"] },
+                    "control_strength":{ "type": "string", "enum": ["High", "Medium", "Low"] },
+                    "it_dependent":   { "type": "boolean" }
+                  }
+                }
+              }
+            }
+          },
+
+          "stage3": {
+            "type": "object",
+            "properties": {
+              "has_it_dependency": { "type": "boolean" },
+              "controls_it_assessment": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["control_id", "itgc_dependency_type", "ipe_reliability", "control_reliability", "reliability_downgraded"],
+                  "properties": {
+                    "control_id":            { "type": "string" },
+                    "itgc_dependency_type":  { "type": "array", "items": { "type": "string", "enum": ["Access", "Change", "Operations"] } },
+                    "ipe_reliability":       { "type": "string", "enum": ["Strong", "Moderate", "Weak", "None", "N/A"] },
+                    "control_reliability":   { "type": "string", "enum": ["High", "Medium", "Low", "Not Assessed"] },
+                    "reliability_downgraded":{ "type": "boolean" },
+                    "downgrade_reason":      { "type": "string" }
+                  }
+                }
+              },
+              "final_residual_risk": { "type": "number" }
+            }
+          }
+        }
+      }
+    }
+  }
+}
