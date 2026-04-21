@@ -389,6 +389,7 @@ def main() -> None:
     print(f"JSON output written to: {out_json}")
 
     out_md = Path(args.out_md)
+    out_md.parent.mkdir(parents=True, exist_ok=True)
     out_md.write_text(to_markdown_table(result))
     print(f"Markdown output written to: {out_md}")
 
