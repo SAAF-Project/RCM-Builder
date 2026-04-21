@@ -1,6 +1,6 @@
 # RCM Builder
 
-A three-stage Python pipeline that builds a **Risk Control Matrix (RCM)** from structured audit use-case inputs. It normalizes and deduplicates risks, designs mitigating controls, validates IT dependencies, and outputs both JSON and Markdown artifacts ready for downstream audit consumption.
+A three-stage Python pipeline that builds a **Risk Control Matrix (RCM)** from structured audit use-case inputs. It consolidates upstream UC2-UC5 risk sources, normalizes and deduplicates risks, designs risk-specific controls, validates IT dependencies, and outputs both JSON and Markdown artifacts ready for downstream audit consumption.
 
 ---
 
@@ -8,9 +8,9 @@ A three-stage Python pipeline that builds a **Risk Control Matrix (RCM)** from s
 
 | Stage | Module | What it does |
 |-------|--------|-------------|
-| **Stage 1** | `rcm_builder.py` | Ingest use-case JSON → normalize risks (Cause→Event→Impact) → deduplicate overlapping risks |
-| **Stage 2** | `rcm_builder.py` | Design controls (5W+H) → score inherent risk → calculate preliminary residual risk |
-| **Stage 3** | `rcm_it_validator.py` | Assess IT dependencies (ITGC) → evaluate IPE reliability → downgrade control reliability → recalculate final residual risk |
+| **Stage 1** | `rcm_builder.py` | Ingest UC1-UC5 risk inputs → normalize risks (Cause→Event→Impact) → deduplicate overlapping risks → preserve traceability |
+| **Stage 2** | `rcm_builder.py` | Design risk-specific controls (5W+H) → score inherent risk using taxonomy + risk appetite → calculate preliminary residual risk |
+| **Stage 3** | `rcm_it_validator.py` | Assess IT dependencies (ITGC) → evaluate IPE validation → classify control reliability → recalculate final residual risk → introduce UC6-derived IT risks when needed |
 
 ---
 
@@ -70,6 +70,8 @@ Markdown output written to: outputs/rcm_output.md
 
 ### Use-case input (`--input`)
 
+The pipeline supports both the legacy `use_cases[]` structure and richer UC2-UC5-style collections such as `historical_risks`, `incidents`, `fraud_scenarios`, `regulatory_risks`, and `risk_sources`.
+
 ```json
 {
   "use_cases": [
@@ -91,7 +93,9 @@ Markdown output written to: outputs/rcm_output.md
 }
 ```
 
-**Valid `risk_category` values:** `Financial Reporting` | `Operational` | `Compliance` | `Strategic`
+**Canonical `risk_category` values:** `Financial` | `Operational` | `IT` | `Compliance` | `Fraud` | `Strategic`
+
+Legacy aliases such as `Financial Reporting` are normalized automatically.
 
 ### IT dependency matrix (`--it-matrix`)
 
@@ -135,19 +139,13 @@ Markdown output written to: outputs/rcm_output.md
 Full three-stage structured output validated against `outputs/schemas/rcm-schema.json`.
 
 Each risk entry contains:
-- **stage1:** Process context, risk statement (Cause→Event→Impact), category, source use-case traceability
-- **stage2:** Inherent risk score, control designs (5W+H), preliminary residual risk
-- **stage3:** IT dependency types, IPE reliability, control reliability, final residual risk
+- **stage1:** Process context, objective linkage, risk statement (Cause→Event→Impact), canonical category, risk source traceability, and source references
+- **stage2:** Inherent impact/likelihood, control designs (5W+H), design effectiveness, design gaps, and preliminary residual risk
+- **stage3:** IT dependency types, system/report context, IPE validation, control reliability, additional ITGC control requirements, final residual risk, and optional UC6-derived risk creation
 
 ### Markdown (`--out-md`)
 
-Pipe-separated table with 14 columns for human review and downstream ingestion:
-
-```
-| Risk ID | Process | Risk Statement | Category | Inherent Risk | Control ID |
-| Control Description | Exec Type | Nature | Significance | IPE Reliability |
-| Control Reliability | Final Residual Risk | Sources |
-```
+Pipe-separated table for human review and downstream ingestion including traceability, design-effectiveness, system/report, and UC6 refinement columns.
 
 ---
 
@@ -155,26 +153,37 @@ Pipe-separated table with 14 columns for human review and downstream ingestion:
 
 **Inherent Risk Score** = Impact (1–5) × Likelihood (1–5) → range 1–25
 
-**Default scores by category:**
+**Default base scores by category (before appetite/source calibration):**
 
 | Category | Impact | Likelihood | Score |
 |----------|--------|------------|-------|
-| Financial Reporting | 4 | 3 | 12 |
+| Financial | 4 | 4 | 16 |
 | Operational | 3 | 3 | 9 |
-| Compliance | 3 | 2 | 6 |
+| IT | 4 | 3 | 12 |
+| Compliance | 4 | 3 | 12 |
+| Fraud | 5 | 4 | 20 |
 | Strategic | 4 | 2 | 8 |
 
-**Residual Risk** = Inherent Score × (1 − Reduction Factor)
+**Preliminary Residual Risk** = Inherent Score × (1 − Design Effectiveness Reduction)
+
+| Control Design Effectiveness | Reduction |
+|-----------------------------|-----------|
+| Strong | 60% |
+| Moderate | 35% |
+| Weak | 15% |
+
+**Final Residual Risk** = Inherent Score × (1 − Reliability Reduction)
 
 | Control Reliability | Reduction |
 |--------------------|-----------|
-| High | 60% |
-| Medium | 35% |
-| Low | 15% |
+| Reliable | 60% |
+| Partially Reliable | 35% |
+| Unreliable | 15% |
 | Not Assessed | 0% |
 
-**Control reliability is downgraded to Low** when IPE reliability is `Weak` or `None`.
+**Control reliability is downgraded to Unreliable** when IPE validation is `Weak` or `None`.
 **Control reliability is set to Not Assessed** when an IT-dependent control has no entry in the IT matrix.
+**Stage 3 may introduce UC6-derived IT risks** when IT dependencies or IPE validation are insufficient.
 
 ---
 
@@ -211,7 +220,7 @@ RCM Builder/
 python -m pytest tests/ -v
 ```
 
-32 tests covering: risk normalization, deduplication, control design, inherent/residual scoring, IT dependency assessment, IPE evaluation, reliability downgrade logic, full pipeline schema validation, and Markdown output.
+29 tests covering: rich source ingestion, traceability, risk normalization, deduplication, risk-specific control design, appetite-aware scoring, IT dependency assessment, IPE evaluation, reliability downgrade logic, UC6-derived risk generation, full pipeline schema validation, and Markdown output.
 
 ---
 

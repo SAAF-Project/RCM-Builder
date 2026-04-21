@@ -4,8 +4,10 @@
 | Code | Category | Description |
 |------|----------|-------------|
 | OPS  | Operational | Risks arising from people, processes, systems, or external events |
-| FR   | Financial Reporting | Risks of material misstatement in financial statements |
+| IT   | IT | Risks arising from applications, infrastructure, cyber threats, or unreliable technology-enabled controls |
+| FR   | Financial | Risks of material misstatement in financial statements or financial loss |
 | COMP | Compliance | Risks of violating laws, regulations, or internal policies |
+| FRAUD| Fraud | Risks of intentional manipulation, override, collusion, or misappropriation |
 | STRAT| Strategic | Risks that threaten the achievement of high-level organizational objectives |
 
 ## Control Execution Types
@@ -51,10 +53,17 @@
 | Likelihood 2| 2        | 4        | 6        | 8        | 10       |
 | Likelihood 1| 1        | 2        | 3        | 4        | 5        |
 
+## Design Effectiveness Reduction
+| Design Effectiveness | Reduction Factor |
+|---------------------|-----------------|
+| Strong | 0.60 |
+| Moderate | 0.35 |
+| Weak | 0.15 |
+
 ## Residual Risk Reduction by Control Reliability
 | Control Reliability | Reduction Factor |
 |--------------------|-----------------|
-| High (both Strong IPE + Key + Preventive) | 0.60 |
-| Medium | 0.35 |
-| Low (Weak/None IPE or Non-Key) | 0.15 |
+| Reliable | 0.60 |
+| Partially Reliable | 0.35 |
+| Unreliable | 0.15 |
 | Not Assessed | 0.00 |

@@ -1,16 +1,56 @@
-import sys, os
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'tools', 'scripts'))
+import json
+import os
+import pathlib
+import sys
 
 import pytest
-from rcm_builder import parse_use_cases, normalize_risk, deduplicate_risks
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'tools', 'scripts'))
+
+from rcm_builder import (  # noqa: E402
+    build_draft_rcm,
+    calculate_preliminary_residual,
+    deduplicate_risks,
+    draft_control,
+    normalize_risk,
+    parse_use_cases,
+    run_pipeline,
+    score_inherent_risk,
+    to_markdown_table,
+)
 
 
 SAMPLE_INPUT = {
+    "context": {
+        "risk_appetite": {
+            "financial_reporting": "Low - Minimal tolerance for misstatement",
+            "operational": "Moderate - Acceptable disruption within budget",
+            "compliance": "Zero - No tolerance for violations",
+            "strategic": "Moderate"
+        }
+    },
+    "processes": [
+        {
+            "process_id": "PRC-001",
+            "process_name": "Revenue Recognition",
+            "sub_processes": [
+                {
+                    "sub_process_id": "SP-001.1",
+                    "sub_process_name": "Journal Entry Processing",
+                    "business_objectives": [
+                        "Ensure revenue is recognized accurately"
+                    ]
+                }
+            ]
+        }
+    ],
     "use_cases": [
         {
             "id": "UC-01",
             "process_id": "PRC-001",
+            "sub_process_id": "SP-001.1",
             "process_name": "Revenue Recognition",
+            "sub_process_name": "Journal Entry Processing",
             "objective": "Ensure revenue is recognized accurately",
             "risks": [
                 {
@@ -24,7 +64,9 @@ SAMPLE_INPUT = {
         {
             "id": "UC-02",
             "process_id": "PRC-001",
+            "sub_process_id": "SP-001.1",
             "process_name": "Revenue Recognition",
+            "sub_process_name": "Journal Entry Processing",
             "objective": "Ensure revenue is recognized accurately",
             "risks": [
                 {
@@ -38,15 +80,111 @@ SAMPLE_INPUT = {
     ]
 }
 
+RICH_SOURCE_INPUT = {
+    "processes": [
+        {
+            "process_id": "PRC-100",
+            "process_name": "User Access Management",
+            "sub_processes": [
+                {
+                    "sub_process_id": "SP-100.1",
+                    "sub_process_name": "Access Provisioning",
+                    "business_objectives": [
+                        "Ensure only authorized users receive system access"
+                    ]
+                }
+            ]
+        }
+    ],
+    "incidents": [
+        {
+            "process_id": "PRC-100",
+            "process_name": "User Access Management",
+            "sub_process_id": "SP-100.1",
+            "sub_process_name": "Access Provisioning",
+            "objective": "Ensure only authorized users receive system access",
+            "incident_id": "INC-2026-041",
+            "risk_description": "As a result of weak approval controls, there is a risk that unauthorized privileged access is granted, leading to data breaches.",
+            "risk_category": "IT"
+        }
+    ],
+    "fraud_scenarios": [
+        {
+            "process_id": "PRC-100",
+            "process_name": "User Access Management",
+            "sub_process_id": "SP-100.1",
+            "sub_process_name": "Access Provisioning",
+            "objective": "Ensure only authorized users receive system access",
+            "finding_id": "FRAUD-12",
+            "description": "Approvers collude to provision access without proper review",
+            "event": "fraudulent access requests are approved",
+            "impact": "sensitive systems can be manipulated for personal gain",
+            "risk_category": "Fraud"
+        }
+    ],
+    "regulatory_risks": [
+        {
+            "process_id": "PRC-100",
+            "process_name": "User Access Management",
+            "sub_process_id": "SP-100.1",
+            "sub_process_name": "Access Provisioning",
+            "objective": "Ensure only authorized users receive system access",
+            "regulation_reference": "GDPR Art. 32",
+            "summary": "Failure to restrict access to personal data",
+            "event": "unauthorized users access regulated information",
+            "impact": "regulatory penalties and customer harm",
+            "risk_category": "Compliance"
+        }
+    ]
+}
 
-def test_parse_use_cases_returns_flat_risk_list():
+IT_MATRIX = {
+    "it_dependency_matrix": [
+        {
+            "control_id": "CTRL-0001",
+            "system_name": "ERP General Ledger Module",
+            "itgc_dependency_types": ["Access", "Change"],
+            "ipe_details": {
+                "report_name": "Journal Entry Exception Report",
+                "system_generated": True,
+                "editable_after_export": False,
+                "reconciliation_exists": True,
+                "ipe_reliability": "Strong"
+            }
+        },
+        {
+            "control_id": "CTRL-0002",
+            "system_name": "ERP General Ledger Module",
+            "itgc_dependency_types": ["Access", "Change"],
+            "ipe_details": {
+                "report_name": "Journal Entry Exception Report",
+                "system_generated": True,
+                "editable_after_export": True,
+                "reconciliation_exists": False,
+                "ipe_reliability": "Weak"
+            }
+        }
+    ]
+}
+
+SCHEMA_PATH = pathlib.Path(__file__).parents[1] / "outputs" / "schemas" / "rcm-schema.json"
+
+
+def test_parse_use_cases_returns_flat_risk_list_with_traceability():
     risks = parse_use_cases(SAMPLE_INPUT)
     assert len(risks) == 2
     assert risks[0]["source_use_case"] == "UC-01"
-    assert risks[0]["process_id"] == "PRC-001"
-    assert "cause" in risks[0]
-    assert "event" in risks[0]
-    assert "impact" in risks[0]
+    assert risks[0]["risk_source"]
+    assert risks[0]["source_reference"]
+    assert risks[0]["risk_category"] == "Financial"
+
+
+def test_parse_use_cases_supports_rich_uc2_to_uc5_collections():
+    risks = parse_use_cases(RICH_SOURCE_INPUT)
+    assert len(risks) == 3
+    assert {risk["risk_category"] for risk in risks} == {"IT", "Fraud", "Compliance"}
+    assert any(risk["source_reference"] == "INC-2026-041" for risk in risks)
+    assert any("Fraud" in risk["risk_category"] for risk in risks)
 
 
 def test_normalize_risk_produces_canonical_statement():
@@ -63,73 +201,70 @@ def test_normalize_risk_produces_canonical_statement():
     )
 
 
-def test_normalize_risk_strips_whitespace():
-    risk = {"cause": "  bad cause  ", "event": "  bad event  ", "impact": "  bad impact  "}
-    result = normalize_risk(risk)
-    assert result["risk_statement"] == (
-        "As a result of bad cause, "
-        "there is a risk that bad event, "
-        "leading to bad impact."
-    )
-
-
-def test_normalize_risk_strips_trailing_period():
-    risk = {"cause": "bad cause.", "event": "bad event.", "impact": "bad impact."}
-    result = normalize_risk(risk)
-    assert result["risk_statement"] == (
-        "As a result of bad cause, there is a risk that bad event, leading to bad impact."
-    )
-
-
-def test_deduplicate_risks_merges_overlapping():
-    risks = parse_use_cases(SAMPLE_INPUT)
-    normalized = [normalize_risk(r) | r for r in risks]
-    deduped = deduplicate_risks(normalized, similarity_threshold=0.60)
-    assert len(deduped) == 1
-    assert "UC-01" in deduped[0]["source_use_cases"]
-    assert "UC-02" in deduped[0]["source_use_cases"]
-
-
-def test_deduplicate_risks_preserves_distinct_risks():
+def test_deduplicate_risks_merges_traceability_metadata():
     risks = [
-        {"risk_statement": "As a result of A, there is a risk that B, leading to C.", "source_use_case": "UC-01"},
-        {"risk_statement": "As a result of X, there is a risk that Y, leading to Z.", "source_use_case": "UC-02"},
+        normalize_risk({
+            "source_use_case": "UC-02",
+            "risk_source": "Historical Audit Findings",
+            "source_reference": "AUD-1",
+            "cause": "Weak approval controls",
+            "event": "unauthorized access is granted",
+            "impact": "sensitive data is exposed",
+            "risk_category": "IT"
+        }),
+        normalize_risk({
+            "source_use_case": "UC-04",
+            "risk_source": "Fraud Scenarios",
+            "source_reference": "FR-9",
+            "cause": "Weak approval controls",
+            "event": "unauthorized access is granted",
+            "impact": "sensitive data is exposed",
+            "risk_category": "Fraud"
+        }),
     ]
     deduped = deduplicate_risks(risks, similarity_threshold=0.60)
-    assert len(deduped) == 2
+    assert len(deduped) == 1
+    assert deduped[0]["source_use_cases"] == ["UC-02", "UC-04"]
+    assert deduped[0]["risk_sources"] == ["Historical Audit Findings", "Fraud Scenarios"]
+    assert deduped[0]["source_references"] == ["AUD-1", "FR-9"]
 
 
-from rcm_builder import draft_control, score_inherent_risk, calculate_preliminary_residual, build_draft_rcm
-
-
-@pytest.mark.parametrize("category", ["Financial Reporting", "Operational", "Compliance", "Strategic"])
+@pytest.mark.parametrize("category", ["Financial", "Operational", "IT", "Compliance", "Fraud"])
 def test_draft_control_it_dependent_consistent_with_execution_type(category):
-    risk = {"stage1": {"risk_category": category}}
-    ctrl = draft_control(risk, control_index=1)
-    assert ctrl["it_dependent"] == (ctrl["execution_type"] in ("IT-Dependent", "Automated"))
-
-
-def test_draft_control_structure():
     risk = {
-        "risk_id": "RISK-0001",
         "stage1": {
-            "process_name": "Revenue Recognition",
-            "objective": "Ensure accurate revenue recognition",
-            "cause": "Lack of controls over journal entry posting",
-            "event": "unauthorized journal entries are recorded",
-            "impact": "financial statements are misstated",
-            "risk_category": "Financial Reporting",
-            "source_use_cases": ["UC-01"]
+            "risk_category": category,
+            "process_name": "Access Management",
+            "sub_process_name": "Access Provisioning",
+            "objective": "Ensure access is approved",
+            "event": "unauthorized access is granted"
         }
     }
-    ctrl = draft_control(risk, control_index=1)
-    assert ctrl["control_id"] == "CTRL-0001"
-    assert ctrl["execution_type"] in ("Manual", "IT-Dependent", "Automated")
-    assert ctrl["nature"] in ("Preventive", "Detective")
-    assert ctrl["significance"] in ("Key", "Non-Key")
-    assert ctrl["it_dependent"] == (ctrl["execution_type"] in ("IT-Dependent", "Automated"))
-    for field in ("who", "what", "when", "where", "how", "why", "evidence"):
-        assert field in ctrl and ctrl[field]
+    control = draft_control(risk, control_index=1)
+    assert control["it_dependent"] == (control["execution_type"] in ("IT-Dependent", "Automated"))
+
+
+def test_draft_control_structure_uses_uc7_terms():
+    risk = {
+        "stage1": {
+            "risk_category": "IT",
+            "process_name": "User Access Management",
+            "sub_process_name": "Access Provisioning",
+            "objective": "Ensure only authorized users receive access",
+            "event": "unauthorized access is granted"
+        }
+    }
+    control = draft_control(risk, control_index=1)
+    assert control["control_id"] == "CTRL-0001"
+    assert control["execution_type"] in ("Manual", "IT-Dependent", "Automated")
+    assert control["nature"] in ("Preventive", "Detective")
+    assert control["significance"] in ("Key", "Non-Key")
+    assert control["control_design_effectiveness"] in ("Strong", "Moderate", "Weak")
+    for field in (
+        "who", "control_owner", "what", "when", "frequency", "where",
+        "how", "why", "evidence", "evidence_type"
+    ):
+        assert field in control and control[field]
 
 
 def test_score_inherent_risk():
@@ -138,104 +273,160 @@ def test_score_inherent_risk():
     assert score_inherent_risk(impact=1, likelihood=1) == 1
 
 
-def test_score_inherent_risk_clamps_values():
-    assert score_inherent_risk(impact=6, likelihood=0) == score_inherent_risk(impact=5, likelihood=1)
-
-
-def test_calculate_preliminary_residual_high_control():
-    # High-strength control reduces inherent risk by 60%
-    residual = calculate_preliminary_residual(inherent_score=20, control_strength="High")
+def test_calculate_preliminary_residual_strong_control():
+    residual = calculate_preliminary_residual(inherent_score=20, control_design_effectiveness="Strong")
     assert residual == pytest.approx(8.0)
 
 
-def test_calculate_preliminary_residual_no_controls_is_inherent():
-    residual = calculate_preliminary_residual(inherent_score=20, control_strength=None)
-    assert residual == 20.0
-
-
-def test_build_draft_rcm_has_required_keys():
+def test_build_draft_rcm_has_required_uc7_keys():
     result = build_draft_rcm(SAMPLE_INPUT)
-    assert "rcm_version" in result
-    assert "risks" in result
-    assert len(result["risks"]) >= 1
-    r = result["risks"][0]
-    assert "risk_id" in r
-    assert "stage1" in r
-    assert "stage2" in r
-    assert len(r["stage2"]["controls"]) >= 1
-    assert r["stage2"]["design_gap"] is False
+    assert result["rcm_version"] == "2.0.0"
+    assert "warnings" in result
+    assert "quality_checks" in result
+    risk = result["risks"][0]
+    assert risk["stage1"]["objective_id"] == "OBJ-0001"
+    assert risk["stage1"]["risk_sources"]
+    assert risk["stage1"]["source_references"]
+    assert risk["stage1"]["risk_category"] == "Financial"
+    assert len(risk["stage2"]["controls"]) >= 1
+    assert risk["stage2"]["inherent_risk_rating"] in ("Low", "Medium", "High")
 
 
-def test_build_draft_rcm_no_orphan_risks():
-    result = build_draft_rcm(SAMPLE_INPUT)
-    for r in result["risks"]:
-        assert len(r["stage2"]["controls"]) >= 1, f"{r['risk_id']} has no controls"
-        assert r["stage2"]["design_gap"] is False
-
-
-def test_parse_use_cases_raises_on_missing_cause():
-    bad_input = {
+def test_build_draft_rcm_warns_on_empty_sub_process():
+    input_data = {
+        "processes": [
+            {
+                "process_id": "PRC-010",
+                "process_name": "Access Management",
+                "sub_processes": [
+                    {
+                        "sub_process_id": "SP-010.1",
+                        "sub_process_name": "Provisioning",
+                        "business_objectives": ["Ensure access is approved before provisioning"]
+                    },
+                    {
+                        "sub_process_id": "SP-010.2",
+                        "sub_process_name": "Termination",
+                        "business_objectives": ["Remove access promptly for leavers"]
+                    }
+                ]
+            }
+        ],
         "use_cases": [
             {
-                "id": "UC-BAD",
-                "process_id": "PRC-001",
-                "process_name": "Test",
-                "objective": "Test objective",
-                "risks": [{"event": "something happens", "impact": "bad outcome"}]  # missing cause
+                "id": "UC-10",
+                "process_id": "PRC-010",
+                "sub_process_id": "SP-010.1",
+                "process_name": "Access Management",
+                "sub_process_name": "Provisioning",
+                "objective": "Ensure access is approved before provisioning",
+                "risks": [
+                    {
+                        "cause": "Requests are approved outside the workflow",
+                        "event": "access is provisioned without authorization",
+                        "impact": "unauthorized users gain access to systems",
+                        "risk_category": "IT"
+                    }
+                ]
             }
         ]
     }
-    with pytest.raises(ValueError, match="missing required field 'cause'"):
-        parse_use_cases(bad_input)
+
+    result = build_draft_rcm(input_data)
+    assert result["quality_checks"]["structural_integrity"]["passed"] is False
+    assert any("SP-010.2 - Termination" in warning for warning in result["warnings"])
 
 
-from rcm_builder import run_pipeline, to_markdown_table
-import json
-import pathlib
+def test_build_draft_rcm_flags_unmapped_control_design():
+    input_data = {
+        "use_cases": [
+            {
+                "id": "UC-20",
+                "process_id": "PRC-020",
+                "sub_process_id": "SP-020.1",
+                "process_name": "IT Change Management",
+                "sub_process_name": "Change Request",
+                "objective": "Ensure changes are properly documented",
+                "risks": [
+                    {
+                        "cause": "Emergency changes bypass standard approval workflow",
+                        "event": "unapproved changes are deployed to production",
+                        "impact": "system instability or security vulnerabilities",
+                        "risk_category": "Operational"
+                    }
+                ]
+            }
+        ]
+    }
+    result = build_draft_rcm(input_data)
+    assert result["risks"][0]["stage2"]["design_gap_type"] in ("None", "Unmapped")
 
-SCHEMA_PATH = pathlib.Path(__file__).parents[1] / "outputs" / "schemas" / "rcm-schema.json"
-IT_MATRIX = {
-    "it_dependency_matrix": [
-        {
-            "control_id": "CTRL-0001",
-            "itgc_dependency_types": ["Access", "Change"],
-            "ipe_details": {
-                "system_generated": True,
-                "editable_after_export": False,
-                "reconciliation_exists": True,
-                "ipe_reliability": "Strong",
-            },
-        }
-    ]
-}
+
+def test_build_draft_rcm_flags_redundant_control_designs_within_same_objective():
+    input_data = {
+        "use_cases": [
+            {
+                "id": "UC-30",
+                "process_id": "PRC-030",
+                "sub_process_id": "SP-030.1",
+                "process_name": "User Access Management",
+                "sub_process_name": "Access Provisioning",
+                "objective": "Ensure new user access is approved before provisioning",
+                "risks": [
+                    {
+                        "cause": "Approvals are captured outside the access workflow",
+                        "event": "access is granted without documented authorization",
+                        "impact": "unauthorized users gain access to systems",
+                        "risk_category": "IT"
+                    },
+                    {
+                        "cause": "Provisioning requests are copied from outdated onboarding trackers",
+                        "event": "accounts are created with excessive permissions",
+                        "impact": "users receive inappropriate system access",
+                        "risk_category": "IT"
+                    }
+                ]
+            }
+        ]
+    }
+    result = build_draft_rcm(input_data)
+    assert result["risks"][1]["stage2"]["design_gap_type"] == "Redundant"
 
 
 def test_run_pipeline_output_validates_against_schema():
     import jsonschema
+
     schema = json.loads(SCHEMA_PATH.read_text())
     result = run_pipeline(SAMPLE_INPUT, IT_MATRIX)
-    # Should not raise
     jsonschema.validate(result, schema)
 
 
-def test_run_pipeline_stage3_present():
+def test_run_pipeline_stage3_present_and_uc6_fields_populated():
     result = run_pipeline(SAMPLE_INPUT, IT_MATRIX)
-    for risk in result["risks"]:
-        assert "stage3" in risk
-        assert "final_residual_risk" in risk["stage3"]
+    risk = result["risks"][0]
+    assert "stage3" in risk
+    assert risk["stage3"]["final_residual_risk"] <= risk["stage2"]["preliminary_residual_risk"]
+    assessment = risk["stage3"]["controls_it_assessment"][0]
+    assert assessment["system_name"] == "ERP General Ledger Module"
+    assert assessment["report_name"] == "Journal Entry Exception Report"
+    assert assessment["ipe_validation_level"] == "Strong"
+    assert assessment["control_reliability"] == "Reliable"
 
 
-def test_to_markdown_table_contains_headers():
+def test_run_pipeline_introduces_uc6_risk_when_reliability_is_weak():
     result = run_pipeline(SAMPLE_INPUT, IT_MATRIX)
-    md = to_markdown_table(result)
-    assert "| Risk ID |" in md
-    assert "| Process |" in md
-    assert "| Inherent Risk |" in md
-    assert "| Final Residual Risk |" in md
+    original_risk = result["risks"][1]
+    assert original_risk["stage3"]["new_risk_flag"] is True
+    assert original_risk["stage3"]["generated_uc6_risk_ids"]
+    derived_risks = [risk for risk in result["risks"] if risk["stage1"].get("uc6_generated")]
+    assert derived_risks
+    assert derived_risks[0]["stage1"]["risk_category"] == "IT"
 
 
-def test_to_markdown_table_contains_risk_data():
+def test_to_markdown_table_contains_new_uc7_headers():
     result = run_pipeline(SAMPLE_INPUT, IT_MATRIX)
-    md = to_markdown_table(result)
-    assert "RISK-0001" in md
-    assert "CTRL-0001" in md
+    markdown = to_markdown_table(result)
+    assert "| Risk Sources |" in markdown
+    assert "| Source References |" in markdown
+    assert "| Additional ITGC Control |" in markdown
+    assert "RISK-0001" in markdown

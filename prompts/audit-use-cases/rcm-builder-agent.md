@@ -12,10 +12,10 @@ Every risk must be assigned to exactly one sub-process and one business objectiv
 ## Stage Responsibilities
 
 ### Stage 1 — Ingest & Align
-- Parse structured inputs from use cases.
+- Parse structured inputs from use cases and UC2-UC5 source collections.
 - Normalize risk descriptions into Cause → Event → Impact format.
 - Deduplicate semantically overlapping risks; preserve source traceability for all merged risks.
-- Classify each risk into a standard risk category (e.g., Operational, Financial Reporting, Compliance, Strategic).
+- Classify each risk into a standard risk category (e.g., Operational, IT, Compliance, Fraud, Financial).
 
 ### Stage 2 — Draft RCM Creation
 - For each normalized risk, propose one or more mitigating controls.
@@ -24,14 +24,17 @@ Every risk must be assigned to exactly one sub-process and one business objectiv
   - **Execution Type:** Manual | IT-Dependent | Automated
   - **Nature:** Preventive | Detective
   - **Significance:** Key | Non-Key
+- Classify control design effectiveness as **Strong | Moderate | Weak**.
 - Score inherent risk: Impact (1–5) × Likelihood (1–5) = Inherent Risk Score (1–25).
 - Calculate preliminary residual risk assuming controls operate as designed.
 - Flag any risk that has zero controls as a design gap.
 
 ### Stage 3 — IT Validation (delegated to rcm_it_validator)
 - For each IT-dependent or automated control, assess IT dependency type: Access | Change | Operations.
-- Evaluate IPE (Information Produced by the Entity) reliability: Strong | Moderate | Weak | None.
+- Evaluate IPE (Information Produced by the Entity) validation level: Strong | Moderate | Weak | None.
+- Classify control reliability as Reliable | Partially Reliable | Unreliable | Not Assessed.
 - Downgrade control reliability if IPE validation is Weak or None.
+- Introduce UC6-derived IT risks or ITGC controls when supporting system reliability is insufficient.
 - Recalculate final residual risk using validated control reliability.
 
 ## Strict Constraints
@@ -40,4 +43,5 @@ Every risk must be assigned to exactly one sub-process and one business objectiv
 - **Never** assume control effectiveness without explicit validation evidence.
 - **Never** invent process context not present in the source input.
 - **Always** preserve source traceability when merging risks (list all source use-case IDs).
+- **Always** preserve source references when merging risks (incident ID, finding ID, regulation reference, etc.).
 - **Always** flag IT-dependent controls for Stage 3 validation.
