@@ -173,6 +173,22 @@ def test_build_draft_rcm_no_orphan_risks():
         assert r["stage2"]["design_gap"] is False
 
 
+def test_parse_use_cases_raises_on_missing_cause():
+    bad_input = {
+        "use_cases": [
+            {
+                "id": "UC-BAD",
+                "process_id": "PRC-001",
+                "process_name": "Test",
+                "objective": "Test objective",
+                "risks": [{"event": "something happens", "impact": "bad outcome"}]  # missing cause
+            }
+        ]
+    }
+    with pytest.raises(ValueError, match="missing required field 'cause'"):
+        parse_use_cases(bad_input)
+
+
 from rcm_builder import run_pipeline, to_markdown_table
 import json
 import pathlib

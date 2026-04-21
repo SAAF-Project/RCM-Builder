@@ -43,7 +43,16 @@ def parse_use_cases(input_data: dict) -> list[dict]:
     """
     flat: list[dict] = []
     for uc in input_data.get("use_cases", []):
-        for raw_risk in uc.get("risks", []):
+        uc_id = uc.get("id", "<unknown>")
+        for field in ("id", "process_id", "process_name", "objective"):
+            if field not in uc:
+                raise ValueError(f"Use case '{uc_id}' is missing required field '{field}'")
+        for i, raw_risk in enumerate(uc.get("risks", [])):
+            for field in ("cause", "event", "impact"):
+                if field not in raw_risk:
+                    raise ValueError(
+                        f"Use case '{uc_id}' risk #{i} is missing required field '{field}'"
+                    )
             flat.append({
                 "source_use_case": uc["id"],
                 "process_id":      uc["process_id"],
@@ -351,7 +360,10 @@ def to_markdown_table(rcm: dict) -> str:
                 ", ".join(s1["source_use_cases"]),
             ])
 
-    return "\n".join("| " + " | ".join(row) + " |" for row in rows)
+    def _cell(v: str) -> str:
+        return v.replace("|", "\\|")
+
+    return "\n".join("| " + " | ".join(_cell(v) for v in row) + " |" for row in rows)
 
 
 def run_pipeline(input_data: dict, it_matrix: dict) -> dict:
@@ -382,6 +394,8 @@ def main() -> None:
     if schema_path.exists():
         validate_against_schema(result, schema_path)
         print("Schema validation: PASSED")
+    else:
+        print(f"Warning: schema file not found at '{schema_path}' — validation skipped.")
 
     out_json = Path(args.out_json)
     out_json.parent.mkdir(parents=True, exist_ok=True)

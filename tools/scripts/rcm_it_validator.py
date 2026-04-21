@@ -129,6 +129,19 @@ def apply_it_validation(draft_rcm: dict, it_matrix: dict) -> dict:
                 }
             else:
                 matrix_entry  = matrix_lookup.get(ctrl_id)
+                if matrix_entry is None:
+                    # IT-dependent control with no matrix entry: treat as Not Assessed
+                    assessment = {
+                        "control_id":             ctrl_id,
+                        "itgc_dependency_type":   [],
+                        "ipe_reliability":        "N/A",
+                        "control_reliability":    "Not Assessed",
+                        "reliability_downgraded": False,
+                        "downgrade_reason":       "No IT dependency matrix entry found for this control.",
+                    }
+                    it_assessments.append(assessment)
+                    # "Not Assessed" has 0.00 reduction — no update to best_reduction
+                    continue
                 dep_info      = assess_it_dependency(matrix_entry)
                 ipe_rel       = dep_info["ipe_reliability"]
                 reliability, downgraded = derive_control_reliability(ctrl, ipe_rel, return_downgrade=True)

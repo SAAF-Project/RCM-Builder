@@ -123,3 +123,37 @@ def test_apply_it_validation_enriches_stage3():
     assessment = risk["stage3"]["controls_it_assessment"][0]
     assert assessment["control_reliability"] == "High"
     assert assessment["reliability_downgraded"] is False
+
+
+def test_apply_it_validation_not_assessed_for_missing_matrix_entry():
+    draft_rcm = {
+        "rcm_version": "1.0.0",
+        "generated_at": "2026-01-01T00:00:00+00:00",
+        "risks": [
+            {
+                "risk_id": "RISK-0001",
+                "stage1": {"risk_category": "Operational", "source_use_cases": ["UC-01"]},
+                "stage2": {
+                    "inherent_risk_score": 9,
+                    "preliminary_residual_risk": 5.85,
+                    "design_gap": False,
+                    "controls": [
+                        {
+                            "control_id": "CTRL-9999",
+                            "it_dependent": True,
+                            "significance": "Key",
+                            "nature": "Detective",
+                            "control_strength": "Medium",
+                        }
+                    ],
+                },
+            }
+        ],
+    }
+    it_matrix = {"it_dependency_matrix": []}  # empty — no entry for CTRL-9999
+    result = apply_it_validation(draft_rcm, it_matrix)
+    risk = result["risks"][0]
+    assessment = risk["stage3"]["controls_it_assessment"][0]
+    assert assessment["control_reliability"] == "Not Assessed"
+    # No reduction applied: final residual = inherent score (no reduction)
+    assert risk["stage3"]["final_residual_risk"] == 9.0
