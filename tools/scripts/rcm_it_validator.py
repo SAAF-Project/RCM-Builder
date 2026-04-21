@@ -38,7 +38,8 @@ def evaluate_ipe_reliability(ipe_details: dict) -> str:
     Rules:
     - Not system-generated → None
     - System-generated, not editable, reconciliation exists → Strong
-    - System-generated, editable or no reconciliation (but not both) → Moderate
+    - System-generated, editable=True + reconciliation=True → Moderate
+    - System-generated, editable=False + reconciliation=False → Moderate
     - System-generated, editable AND no reconciliation → Weak
     """
     if not ipe_details.get("system_generated", False):
@@ -103,8 +104,8 @@ def apply_it_validation(draft_rcm: dict, it_matrix: dict) -> dict:
     }
 
     for risk in draft_rcm.get("risks", []):
-        controls = risk["stage2"]["controls"]
-        inherent_score = risk["stage2"]["inherent_risk_score"]
+        controls = risk.get("stage2", {}).get("controls", [])
+        inherent_score = risk.get("stage2", {}).get("inherent_risk_score", 0)
         has_it = any(c.get("it_dependent", False) for c in controls)
 
         it_assessments: list[dict] = []

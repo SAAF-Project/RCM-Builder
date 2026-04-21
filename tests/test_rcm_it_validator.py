@@ -43,6 +43,15 @@ def test_evaluate_ipe_weak():
     assert evaluate_ipe_reliability(ipe_details) == "Weak"
 
 
+def test_evaluate_ipe_moderate_editable_with_reconciliation():
+    ipe_details = {
+        "system_generated": True,
+        "editable_after_export": True,
+        "reconciliation_exists": True,
+    }
+    assert evaluate_ipe_reliability(ipe_details) == "Moderate"
+
+
 def test_evaluate_ipe_none_when_not_system_generated():
     ipe_details = {
         "system_generated": False,

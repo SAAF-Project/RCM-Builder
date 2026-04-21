@@ -66,13 +66,15 @@ def test_normalize_risk_produces_canonical_statement():
 def test_normalize_risk_strips_whitespace():
     risk = {"cause": "  bad cause  ", "event": "  bad event  ", "impact": "  bad impact  "}
     result = normalize_risk(risk)
-    assert "  " not in result["risk_statement"]
+    assert result["risk_statement"] == (
+        "As a result of bad cause, "
+        "there is a risk that bad event, "
+        "leading to bad impact."
+    )
 
 
 def test_deduplicate_risks_merges_overlapping():
     risks = parse_use_cases(SAMPLE_INPUT)
-    for r in risks:
-        r = r  # already has source_use_case
     normalized = [normalize_risk(r) | r for r in risks]
     deduped = deduplicate_risks(normalized, similarity_threshold=0.60)
     assert len(deduped) == 1
