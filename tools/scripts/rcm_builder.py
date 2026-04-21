@@ -284,3 +284,114 @@ def build_draft_rcm(input_data: dict) -> dict:
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "risks":         output_risks,
     }
+
+
+# ---------------------------------------------------------------------------
+# Pipeline Integration & Output
+# ---------------------------------------------------------------------------
+
+import sys
+import argparse
+
+# Add scripts dir to path so rcm_it_validator is importable whether run
+# directly or from tests.
+_SCRIPTS_DIR = Path(__file__).parent
+if str(_SCRIPTS_DIR) not in sys.path:
+    sys.path.insert(0, str(_SCRIPTS_DIR))
+
+from rcm_it_validator import apply_it_validation  # noqa: E402  (after sys.path patch)
+
+
+def validate_against_schema(rcm: dict, schema_path: Path) -> None:
+    """
+    Validate the RCM dict against the JSON schema.
+    Raises jsonschema.ValidationError on failure.
+    """
+    import jsonschema
+    schema = json.loads(schema_path.read_text())
+    jsonschema.validate(rcm, schema)
+
+
+def to_markdown_table(rcm: dict) -> str:
+    """
+    Format the final RCM as a Markdown table suitable for downstream ingestion.
+    """
+    headers = [
+        "Risk ID", "Process", "Risk Statement",
+        "Category", "Inherent Risk", "Control ID",
+        "Control Description", "Exec Type", "Nature",
+        "Significance", "IPE Reliability", "Control Reliability",
+        "Final Residual Risk", "Sources",
+    ]
+    rows = [headers, ["---"] * len(headers)]
+
+    for risk in rcm.get("risks", []):
+        s1 = risk["stage1"]
+        s2 = risk["stage2"]
+        s3 = risk.get("stage3", {})
+        it_assessments = {a["control_id"]: a for a in s3.get("controls_it_assessment", [])}
+
+        for ctrl in s2["controls"]:
+            ctrl_id = ctrl["control_id"]
+            assess  = it_assessments.get(ctrl_id, {})
+            rows.append([
+                risk["risk_id"],
+                s1["process_name"],
+                s1["risk_statement"],
+                s1["risk_category"],
+                str(s2["inherent_risk_score"]),
+                ctrl_id,
+                ctrl["description"],
+                ctrl["execution_type"],
+                ctrl["nature"],
+                ctrl["significance"],
+                assess.get("ipe_reliability", "N/A"),
+                assess.get("control_reliability", "Not Assessed"),
+                str(s3.get("final_residual_risk", s2["preliminary_residual_risk"])),
+                ", ".join(s1["source_use_cases"]),
+            ])
+
+    return "\n".join("| " + " | ".join(row) + " |" for row in rows)
+
+
+def run_pipeline(input_data: dict, it_matrix: dict) -> dict:
+    """
+    Full three-stage pipeline: ingest → normalize → deduplicate →
+    draft RCM → IT validation → validated RCM.
+    """
+    draft = build_draft_rcm(input_data)
+    validated = apply_it_validation(draft, it_matrix)
+    return validated
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="RCM Builder Pipeline")
+    parser.add_argument("--input",     required=True, help="Path to use-case input JSON")
+    parser.add_argument("--it-matrix", required=True, help="Path to IT dependency matrix JSON")
+    parser.add_argument("--out-json",  default="outputs/rcm_output.json",  help="Output JSON path")
+    parser.add_argument("--out-md",    default="outputs/rcm_output.md",    help="Output Markdown path")
+    parser.add_argument("--schema",    default="outputs/schemas/rcm-schema.json", help="Schema path")
+    args = parser.parse_args()
+
+    input_data = json.loads(Path(args.input).read_text())
+    it_matrix  = json.loads(Path(args.it_matrix).read_text())
+
+    result = run_pipeline(input_data, it_matrix)
+
+    schema_path = Path(args.schema)
+    if schema_path.exists():
+        validate_against_schema(result, schema_path)
+        print("Schema validation: PASSED")
+
+    out_json = Path(args.out_json)
+    out_json.parent.mkdir(parents=True, exist_ok=True)
+    out_json.write_text(json.dumps(result, indent=2))
+    print(f"JSON output written to: {out_json}")
+
+    out_md = Path(args.out_md)
+    out_md.write_text(to_markdown_table(result))
+    print(f"Markdown output written to: {out_md}")
+
+
+if __name__ == "__main__":
+    main()

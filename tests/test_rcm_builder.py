@@ -171,3 +171,55 @@ def test_build_draft_rcm_no_orphan_risks():
     for r in result["risks"]:
         assert len(r["stage2"]["controls"]) >= 1, f"{r['risk_id']} has no controls"
         assert r["stage2"]["design_gap"] is False
+
+
+from rcm_builder import run_pipeline, to_markdown_table
+import json
+import pathlib
+
+SCHEMA_PATH = pathlib.Path(__file__).parents[1] / "outputs" / "schemas" / "rcm-schema.json"
+IT_MATRIX = {
+    "it_dependency_matrix": [
+        {
+            "control_id": "CTRL-0001",
+            "itgc_dependency_types": ["Access", "Change"],
+            "ipe_details": {
+                "system_generated": True,
+                "editable_after_export": False,
+                "reconciliation_exists": True,
+                "ipe_reliability": "Strong",
+            },
+        }
+    ]
+}
+
+
+def test_run_pipeline_output_validates_against_schema():
+    import jsonschema
+    schema = json.loads(SCHEMA_PATH.read_text())
+    result = run_pipeline(SAMPLE_INPUT, IT_MATRIX)
+    # Should not raise
+    jsonschema.validate(result, schema)
+
+
+def test_run_pipeline_stage3_present():
+    result = run_pipeline(SAMPLE_INPUT, IT_MATRIX)
+    for risk in result["risks"]:
+        assert "stage3" in risk
+        assert "final_residual_risk" in risk["stage3"]
+
+
+def test_to_markdown_table_contains_headers():
+    result = run_pipeline(SAMPLE_INPUT, IT_MATRIX)
+    md = to_markdown_table(result)
+    assert "| Risk ID |" in md
+    assert "| Process |" in md
+    assert "| Inherent Risk |" in md
+    assert "| Final Residual Risk |" in md
+
+
+def test_to_markdown_table_contains_risk_data():
+    result = run_pipeline(SAMPLE_INPUT, IT_MATRIX)
+    md = to_markdown_table(result)
+    assert "RISK-0001" in md
+    assert "CTRL-0001" in md
