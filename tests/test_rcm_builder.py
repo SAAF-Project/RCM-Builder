@@ -89,3 +89,70 @@ def test_deduplicate_risks_preserves_distinct_risks():
     ]
     deduped = deduplicate_risks(risks, similarity_threshold=0.60)
     assert len(deduped) == 2
+
+
+from rcm_builder import draft_control, score_inherent_risk, calculate_preliminary_residual, build_draft_rcm
+
+
+def test_draft_control_structure():
+    risk = {
+        "risk_id": "RISK-0001",
+        "stage1": {
+            "process_name": "Revenue Recognition",
+            "objective": "Ensure accurate revenue recognition",
+            "cause": "Lack of controls over journal entry posting",
+            "event": "unauthorized journal entries are recorded",
+            "impact": "financial statements are misstated",
+            "risk_category": "Financial Reporting",
+            "source_use_cases": ["UC-01"]
+        }
+    }
+    ctrl = draft_control(risk, control_index=1)
+    assert ctrl["control_id"] == "CTRL-0001"
+    assert ctrl["execution_type"] in ("Manual", "IT-Dependent", "Automated")
+    assert ctrl["nature"] in ("Preventive", "Detective")
+    assert ctrl["significance"] in ("Key", "Non-Key")
+    assert ctrl["it_dependent"] == (ctrl["execution_type"] in ("IT-Dependent", "Automated"))
+    for field in ("who", "what", "when", "where", "how", "why", "evidence"):
+        assert field in ctrl and ctrl[field]
+
+
+def test_score_inherent_risk():
+    assert score_inherent_risk(impact=4, likelihood=3) == 12
+    assert score_inherent_risk(impact=5, likelihood=5) == 25
+    assert score_inherent_risk(impact=1, likelihood=1) == 1
+
+
+def test_score_inherent_risk_clamps_values():
+    assert score_inherent_risk(impact=6, likelihood=0) == score_inherent_risk(impact=5, likelihood=1)
+
+
+def test_calculate_preliminary_residual_high_control():
+    # High-strength control reduces inherent risk by 60%
+    residual = calculate_preliminary_residual(inherent_score=20, control_strength="High")
+    assert residual == pytest.approx(8.0)
+
+
+def test_calculate_preliminary_residual_no_controls_is_inherent():
+    residual = calculate_preliminary_residual(inherent_score=20, control_strength=None)
+    assert residual == 20.0
+
+
+def test_build_draft_rcm_has_required_keys():
+    result = build_draft_rcm(SAMPLE_INPUT)
+    assert "rcm_version" in result
+    assert "risks" in result
+    assert len(result["risks"]) >= 1
+    r = result["risks"][0]
+    assert "risk_id" in r
+    assert "stage1" in r
+    assert "stage2" in r
+    assert len(r["stage2"]["controls"]) >= 1
+    assert r["stage2"]["design_gap"] is False
+
+
+def test_build_draft_rcm_no_orphan_risks():
+    result = build_draft_rcm(SAMPLE_INPUT)
+    for r in result["risks"]:
+        assert len(r["stage2"]["controls"]) >= 1, f"{r['risk_id']} has no controls"
+        assert r["stage2"]["design_gap"] is False
