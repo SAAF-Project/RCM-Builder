@@ -242,7 +242,6 @@ def build_draft_rcm(input_data: dict) -> dict:
     normalized = [normalize_risk(r) for r in raw_risks]
     deduped = deduplicate_risks(normalized)
 
-    control_counter = 0
     output_risks: list[dict] = []
 
     for idx, risk in enumerate(deduped, start=1):
@@ -251,7 +250,6 @@ def build_draft_rcm(input_data: dict) -> dict:
         impact, likelihood = _assign_inherent_scores(category)
         inherent_score = score_inherent_risk(impact, likelihood)
 
-        control_counter += 1
         staged_risk: dict = {
             "risk_id": risk_id,
             "stage1": {
@@ -267,7 +265,7 @@ def build_draft_rcm(input_data: dict) -> dict:
             },
         }
 
-        ctrl = draft_control(staged_risk, control_counter)
+        ctrl = draft_control(staged_risk, idx)
         prelim_residual = calculate_preliminary_residual(inherent_score, ctrl["control_strength"])
 
         staged_risk["stage2"] = {

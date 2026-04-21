@@ -73,6 +73,14 @@ def test_normalize_risk_strips_whitespace():
     )
 
 
+def test_normalize_risk_strips_trailing_period():
+    risk = {"cause": "bad cause.", "event": "bad event.", "impact": "bad impact."}
+    result = normalize_risk(risk)
+    assert result["risk_statement"] == (
+        "As a result of bad cause, there is a risk that bad event, leading to bad impact."
+    )
+
+
 def test_deduplicate_risks_merges_overlapping():
     risks = parse_use_cases(SAMPLE_INPUT)
     normalized = [normalize_risk(r) | r for r in risks]
@@ -92,6 +100,13 @@ def test_deduplicate_risks_preserves_distinct_risks():
 
 
 from rcm_builder import draft_control, score_inherent_risk, calculate_preliminary_residual, build_draft_rcm
+
+
+@pytest.mark.parametrize("category", ["Financial Reporting", "Operational", "Compliance", "Strategic"])
+def test_draft_control_it_dependent_consistent_with_execution_type(category):
+    risk = {"stage1": {"risk_category": category}}
+    ctrl = draft_control(risk, control_index=1)
+    assert ctrl["it_dependent"] == (ctrl["execution_type"] in ("IT-Dependent", "Automated"))
 
 
 def test_draft_control_structure():
