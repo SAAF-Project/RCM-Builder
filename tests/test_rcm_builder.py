@@ -1,0 +1,89 @@
+import sys, os
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'tools', 'scripts'))
+
+import pytest
+from rcm_builder import parse_use_cases, normalize_risk, deduplicate_risks
+
+
+SAMPLE_INPUT = {
+    "use_cases": [
+        {
+            "id": "UC-01",
+            "process_id": "PRC-001",
+            "process_name": "Revenue Recognition",
+            "objective": "Ensure revenue is recognized accurately",
+            "risks": [
+                {
+                    "cause": "Lack of controls over journal entry posting",
+                    "event": "unauthorized journal entries are recorded",
+                    "impact": "financial statements are misstated",
+                    "risk_category": "Financial Reporting"
+                }
+            ]
+        },
+        {
+            "id": "UC-02",
+            "process_id": "PRC-001",
+            "process_name": "Revenue Recognition",
+            "objective": "Ensure revenue is recognized accurately",
+            "risks": [
+                {
+                    "cause": "Inadequate segregation of duties in journal entry process",
+                    "event": "unauthorized journal entries are posted without detection",
+                    "impact": "revenue figures are overstated in financial reports",
+                    "risk_category": "Financial Reporting"
+                }
+            ]
+        }
+    ]
+}
+
+
+def test_parse_use_cases_returns_flat_risk_list():
+    risks = parse_use_cases(SAMPLE_INPUT)
+    assert len(risks) == 2
+    assert risks[0]["source_use_case"] == "UC-01"
+    assert risks[0]["process_id"] == "PRC-001"
+    assert "cause" in risks[0]
+    assert "event" in risks[0]
+    assert "impact" in risks[0]
+
+
+def test_normalize_risk_produces_canonical_statement():
+    risk = {
+        "cause": "Lack of controls over journal entry posting",
+        "event": "unauthorized journal entries are recorded",
+        "impact": "financial statements are misstated"
+    }
+    result = normalize_risk(risk)
+    assert result["risk_statement"] == (
+        "As a result of Lack of controls over journal entry posting, "
+        "there is a risk that unauthorized journal entries are recorded, "
+        "leading to financial statements are misstated."
+    )
+
+
+def test_normalize_risk_strips_whitespace():
+    risk = {"cause": "  bad cause  ", "event": "  bad event  ", "impact": "  bad impact  "}
+    result = normalize_risk(risk)
+    assert "  " not in result["risk_statement"]
+
+
+def test_deduplicate_risks_merges_overlapping():
+    risks = parse_use_cases(SAMPLE_INPUT)
+    for r in risks:
+        r = r  # already has source_use_case
+    normalized = [normalize_risk(r) | r for r in risks]
+    deduped = deduplicate_risks(normalized, similarity_threshold=0.60)
+    assert len(deduped) == 1
+    assert "UC-01" in deduped[0]["source_use_cases"]
+    assert "UC-02" in deduped[0]["source_use_cases"]
+
+
+def test_deduplicate_risks_preserves_distinct_risks():
+    risks = [
+        {"risk_statement": "As a result of A, there is a risk that B, leading to C.", "source_use_case": "UC-01"},
+        {"risk_statement": "As a result of X, there is a risk that Y, leading to Z.", "source_use_case": "UC-02"},
+    ]
+    deduped = deduplicate_risks(risks, similarity_threshold=0.60)
+    assert len(deduped) == 2
