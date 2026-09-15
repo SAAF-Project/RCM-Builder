@@ -140,12 +140,13 @@ def main() -> None:
     output_path = Path(args.output_html)
     rcm_data = json.loads(input_path.read_text())
     html_table = build_table_html(rcm_data)
+    safe_title = html.escape(args.title)
 
-    html = f"""<!DOCTYPE html>
+    output_html = f"""<!DOCTYPE html>
 <html>
 <head>
     <meta charset="UTF-8">
-    <title>{args.title}</title>
+    <title>{safe_title}</title>
     <style>
         body {{ font-family: Arial, sans-serif; margin: 32px; background-color: #f5f6fa; }}
         h1 {{ color: #2c3e50; }}
@@ -160,7 +161,7 @@ def main() -> None:
     </style>
 </head>
 <body>
-    <h1>{args.title}</h1>
+    <h1>{safe_title}</h1>
     <div class="legend">
         <strong>Risk Score:</strong>
         <span style="background-color:#27ae60;">Low (1-9)</span>
@@ -180,7 +181,7 @@ def main() -> None:
 </html>"""
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    output_path.write_text(html)
+    output_path.write_text(output_html)
     print(f'HTML written to: {output_path}')
 
 
