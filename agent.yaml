@@ -2,8 +2,9 @@
 # Schema: TonyBarratt100/saaf-living-map/agent.example.yaml
 name: RCM Builder (UC7)
 repo: SAAF-Project/RCM-Builder
-island: Planning
-maturity: QA Assessment   # Draft workplan | Building | QA Assessment | Ready
+island: planning
+# The owner can adjust this as the agent moves through the maturity stages.
+maturity: ready   # building | ready | tested | improving
 category: "Risk & Controls"
 language: Python
 depends_on: []            # consumes UC1-UC6 outputs as files, not as repos on the map
