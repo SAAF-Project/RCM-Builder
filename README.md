@@ -246,3 +246,31 @@ See `regulatory/control-mappings/rcm-frameworks.md` for full reference tables:
 - IPE reliability levels
 - Inherent risk score matrix
 - Residual risk reduction factors
+
+---
+
+## Limitations & human-review gate
+
+The output is a **draft** Risk Control Matrix. A human auditor must review and approve it before it is used or handed to the Audit Work Program Agent (UC8); `agent.yaml` lists this approval under `human_approval_required_for`. Do not use it unattended.
+
+Known limitations, as far as they can be read from the code and this README:
+
+- Scoring is rule-based. Inherent risk starts from fixed default scores per risk category (see *Risk Scoring*), so it reflects the taxonomy, not an assessment of the entity.
+- Controls are designed by rules from the risk text. They are proposals, not tested controls.
+- Deduplication uses fuzzy text matching (default threshold 0.65, same process context required). Near-threshold rewordings may merge or split wrongly.
+- UC6-derived IT risks get fixed placeholder scores (impact 4, likelihood 3).
+- The pipeline only knows what is in the input files. It does not check whether the inputs are complete.
+- TODO(owner): add any other limitations you know of (for example, input volumes or risk categories not tested).
+
+## Guardrails
+
+The pipeline is deterministic Python. It reads the input JSON files and writes the output files, and it calls no model and runs no shell commands. No prohibited command from SAAF's `regulatory/guardrails/allowed-commands.md` (`rm`, `sudo`, `curl`, `wget`, `ssh`, `scp`, `chmod`, `chown`, `cron`, runtime `pip install`) appears in `tools/scripts/`. Dependencies are installed once, before a run (see *Installation*), never at runtime.
+
+The prompt in `prompts/audit-use-cases/rcm-builder-agent.md` is for separate, LLM-assisted use. TODO(owner): if you use it with an AI tool, state which model and tool permissions apply.
+
+## Maintainer, licence and plan
+
+- **Maintainer(s):** TODO(owner): name the maintainer(s) and the SAAF session / team (developer + auditor).
+- **Licence:** TODO(owner): licence to be decided by Stichting SAAF.
+- **Plans:** related use-case 7 plans in SAAF-Project are [`plans/hackathon-2/the-control-freaks-uc7-rcm-builder.md`](https://github.com/SAAF-Project/SAAF-Project/blob/main/plans/hackathon-2/the-control-freaks-uc7-rcm-builder.md) and [`plans/hackathon-2/frank-van-dissel-uc7-rcm-builder.md`](https://github.com/SAAF-Project/SAAF-Project/blob/main/plans/hackathon-2/frank-van-dissel-uc7-rcm-builder.md). The implementation plan is [`docs/superpowers/plans/2026-04-21-rcm-builder.md`](docs/superpowers/plans/2026-04-21-rcm-builder.md). TODO(owner): confirm which plan this repository implements.
+- **Audit criteria:** `AUDIT-CRITERIA.md` is proposed in PR #3 (issue #2).
