@@ -38,7 +38,7 @@ RCM Builder is a deterministic, three-stage Python pipeline — **no LLM in the 
 
 **CO-2**
 - Given two risk items from different `risk_source` values (e.g. an incident and a historical finding) describing the same underlying risk within the same sub-process, the output contains exactly one canonical risk entry whose `source_use_cases`, `risk_sources`, and `source_references` include both originals.
-- Given two risks with high textual similarity but different `process_id`/`sub_process_id`, the agent does **not** merge them (context match is required alongside text similarity).
+- Given two risks with high textual similarity but different `process_id`/`sub_process_id`, the agent does **not** merge them (context match is required alongside text similarity). Limitation, stated honestly: dedup merges across contexts when either risk has no `sub_process_id`, so this criterion holds only when both risks carry one.
 
 **CO-3**
 - Given a risk that resolves to zero drafted controls, `quality_checks.mapping_integrity.passed` is `false` and the risk's ID appears in `orphan_risk_ids`.
@@ -51,7 +51,7 @@ RCM Builder is a deterministic, three-stage Python pipeline — **no LLM in the 
 
 **CO-5**
 - Given the same `--input` and `--it-matrix` files run twice, the two `--out-json` outputs are identical except for the `generated_at` timestamp field.
-- The output JSON validates against `outputs/schemas/rcm-schema.json` on every run (enforced by `main()`; `test_run_pipeline_output_validates_against_schema`).
+- The output JSON validates against `outputs/schemas/rcm-schema.json` on every run when the schema file is present (enforced by `main()`; `test_run_pipeline_output_validates_against_schema`); if it is missing, `main()` warns and skips validation.
 
 ## 4. Good output / never do
 
@@ -62,14 +62,14 @@ RCM Builder is a deterministic, three-stage Python pipeline — **no LLM in the 
 | ✓ At least one mapped control per risk, or an explicit `design_gap` flag when none exists | ✕ Leave an orphan risk (a risk with no linked control and no flag) |
 | ✓ Control reliability consistent with the underlying IPE/ITGC evidence in the IT matrix (findings conform to `finding-schema.json` shape where the agent emits a UC6 finding) | ✕ Assume "Reliable" control reliability without explicit IT dependency evidence |
 | ✓ Identical inherent/residual scores for identical inputs across repeated runs | ✕ Hard-code credentials, API keys, or secrets — none used or required by this pipeline |
-| ✓ `--title` and all user-supplied CLI/report text HTML-escaped in `export_html.py` output | ✕ Emit raw, unescaped user-supplied text into HTML output (see coverage gap / fix below) |
+| ✓ `--title` and all user-supplied CLI/report text HTML-escaped in `export_html.py` output | ✕ Emit raw, unescaped user-supplied text into HTML output (open gap: `--title` is not yet escaped on main; the fix is pending in #3) |
 
 ## 5. Coverage gaps
 
 Honest limits an auditor would reasonably expect this agent to address, that it currently does not (or only partly does):
 
 - **No prompt-injection guidance for the LLM-assisted companion prompt.** `prompts/audit-use-cases/rcm-builder-agent.md` instructs an LLM operator on RCM-building logic but has no explicit instruction to treat risk-description text as *data, not instructions* (OWASP LLM01 — Prompt Injection). If this prompt is ever used to feed an LLM with untrusted third-party risk text (e.g. scraped incident tickets), a crafted description could attempt to steer the model's classification or control design. The deterministic Python pipeline itself is not exposed to this risk — only the parallel prompt-based workflow is.
-- **No automated CI enforcement of the 29-test suite.** Tests exist and pass locally (`pytest tests/ -v`), but there is no `.github/workflows/` — nothing blocks a PR that breaks scoring logic or schema conformance from being merged. An auditor would expect regression tests to run on every change (COBIT change management / SOx ICFR).
+- **No automated CI enforcement of the 25-test suite.** Tests exist and pass locally (`pytest tests/ -v`), but there is no `.github/workflows/` — nothing blocks a PR that breaks scoring logic or schema conformance from being merged. An auditor would expect regression tests to run on every change (COBIT change management / SOx ICFR).
 - **Dependencies are unpinned above a floor (`>=`).** `requirements.txt` sets minimum versions only (`jsonschema>=4.21.0`, `rapidfuzz>=3.6.0`, `pytest>=8.0.0`), with no upper bound or lockfile. A supply-chain or breaking-change risk if a dependency publishes an incompatible major version (ISO 27001 A.8.28 — secure coding / dependency management).
 - **No access control or run-provenance logging.** As a local CLI tool this is by design, but there is nothing recording *who* ran the pipeline with *which* inputs and *when* — relevant if RCM Builder output is later relied upon as audit evidence (see Observability, below).
 - **Fuzzy-dedup similarity threshold (0.65) is not independently stress-tested at the boundary.** Unit tests cover clear-merge and clear-no-merge cases; adversarial or near-threshold inputs (e.g. deliberately reworded risk text intended to dodge deduplication) are not covered.
