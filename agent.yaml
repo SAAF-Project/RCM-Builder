@@ -1,5 +1,5 @@
 # SAAF Living Map manifest for RCM Builder (UC7).
-# Schema: TonyBarratt100/saaf-living-map/agent.example.yaml
+# Schema: https://github.com/SAAF-Project/saaf-living-map (agent.example.yaml)
 name: RCM Builder (UC7)
 repo: SAAF-Project/RCM-Builder
 island: planning
