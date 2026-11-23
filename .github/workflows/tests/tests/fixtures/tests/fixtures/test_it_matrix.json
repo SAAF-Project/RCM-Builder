@@ -1,0 +1,26 @@
+[
+  {
+    "control_id": "C-JE-01",
+    "linked_risk_ids": ["R-01", "R-02"],
+    "system": "SAP GL Journal Module",
+    "itgc_status": "documented",
+    "ipe_validation": "Strong",
+    "reconciled": true
+  },
+  {
+    "control_id": "C-TREASURY-01",
+    "linked_risk_ids": ["R-10"],
+    "system": "Treasury Excel Export",
+    "itgc_status": "documented",
+    "ipe_validation": "Weak",
+    "reconciled": false
+  },
+  {
+    "control_id": "C-ITACCESS-01",
+    "linked_risk_ids": ["R-07"],
+    "system": "SAP Journal Module - Access Rights",
+    "itgc_status": "documented",
+    "ipe_validation": "Moderate",
+    "reconciled": true
+  }
+]
