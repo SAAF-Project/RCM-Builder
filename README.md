@@ -220,13 +220,13 @@ RCM Builder/
 python -m pytest tests/ -v
 ```
 
-29 tests covering: rich source ingestion, traceability, risk normalization, deduplication, risk-specific control design, appetite-aware scoring, IT dependency assessment, IPE evaluation, reliability downgrade logic, UC6-derived risk generation, full pipeline schema validation, and Markdown output.
+37 offline tests covering: rich source ingestion, traceability, risk normalization, deduplication, risk-specific control design, appetite-aware scoring, IT dependency assessment, IPE evaluation, reliability downgrade logic, UC6-derived risk generation, full pipeline schema validation, and Markdown output.
 
 ---
 
 ## Using with an AI Agent
 
-The file `prompts/audit-use-cases/rcm-builder-agent.md` contains a system prompt for an LLM-based RCM builder. It enforces:
+The file `prompts/audit-use-cases/rcm-builder-agent.md` contains a system prompt for an LLM-based RCM builder. It describes the intended behavior; the prompt alone does not enforce it:
 
 - Canonical Cause→Event→Impact risk format
 - No duplicate or orphan risks
@@ -274,3 +274,35 @@ The prompt in `prompts/audit-use-cases/rcm-builder-agent.md` is for separate, LL
 - **Licence:** TODO(owner): licence to be decided by Stichting SAAF.
 - **Plans:** related use-case 7 plans in SAAF-Project are [`plans/hackathon-2/the-control-freaks-uc7-rcm-builder.md`](https://github.com/SAAF-Project/SAAF-Project/blob/main/plans/hackathon-2/the-control-freaks-uc7-rcm-builder.md) and [`plans/hackathon-2/frank-van-dissel-uc7-rcm-builder.md`](https://github.com/SAAF-Project/SAAF-Project/blob/main/plans/hackathon-2/frank-van-dissel-uc7-rcm-builder.md). The implementation plan is [`docs/superpowers/plans/2026-04-21-rcm-builder.md`](docs/superpowers/plans/2026-04-21-rcm-builder.md). TODO(owner): confirm which plan this repository implements.
 - **Audit criteria:** `AUDIT-CRITERIA.md` is proposed in PR #3 (issue #2).
+
+
+## Geteste CI en afhandeling van bestaand werk
+
+`.github/workflows/rcm-tests.yml` voert alle 37 tests uit op Python 3.11 en 3.12,
+met gepinde Actions, alleen leesrechten en zonder bewaarde checkoutcredentials.
+`constraints-ci.txt` legt de gebruikte testafhankelijkheden vast; installeer lokaal
+met `python -m pip install -r requirements.txt -c constraints-ci.txt` voor dezelfde
+pakketversies. De runtimevereisten in `requirements.txt` blijven daarnaast zichtbaar.
+
+De criteria van Tijn Helsloot uit PR #3 zijn eerder via PR #7 gedocumenteerd. Deze
+batch behoudt zijn auteurscommits, HTML-titlefix en zes regressie-intenties.
+De oorspronkelijke voorgestelde raw-arrayfixtures blijven ongewijzigd onder
+`tests/fixtures/proposals/`; ze passen niet rechtstreeks op het invoercontract.
+`tests/fixtures/regression_input.json` bevat expliciete synthetische testgevallen.
+Deze tests bewijzen geen automatische betekenisextractie uit Nederlandse incidenttekst.
+
+De CLI schrijft geen nieuwe output wanneer het vereiste schema ontbreekt.
+De proces- en subprocesvelden moeten nu beide gelijk zijn om te kunnen ontdubbelen;
+een ontbrekend subproces wist dus geen bekende procesgrens meer uit. Ontbreken
+procesvelden aan beide kanten, dan bewijst een match nog geen gedeelde echte
+bedrijfscontext: de auditor moet de inputkwaliteit en bronverwijzingen controleren.
+Herhaalde runs hebben dezelfde inhoud, uitgezonderd de bedoelde `generated_at`-tijd.
+De HTML-export neutraliseert titel én tabelcellen; er wordt geen browsercode uit
+synthetische invoer uitgevoerd.
+
+Alle tests zijn lokaal/synthetisch. Geen provider, klantomgeving, productie-ITGC,
+modelweerbaarheid of menselijk goedkeuringsproces is hiermee getoetst. Het manifest
+beschrijft de beoogde grenzen; `max_runtime_minutes` en de goedkeuring vóór UC8 zijn
+niet als afdwingbare runtimegate geïmplementeerd. Een groene PR-run is geen merge
+of automatische productiegoedkeuring. Eigenaar, CODEOWNERS en licentie blijven
+expliciete besluiten; er wordt geen gebruiksrecht of verantwoordelijke verzonnen.

@@ -805,10 +805,11 @@ def deduplicate_risks(
         merged = False
         for canon in canonical:
             score = fuzz.token_sort_ratio(stmt_key, _content_key(canon["risk_statement"]))
+            # Missing sub-process metadata must not erase a known process boundary.
             same_context = (
-                canon.get("process_id") == risk.get("process_id")
-                and canon.get("sub_process_id") == risk.get("sub_process_id")
-            ) or not canon.get("sub_process_id") or not risk.get("sub_process_id")
+                canon.get("process_id", "") == risk.get("process_id", "")
+                and canon.get("sub_process_id", "") == risk.get("sub_process_id", "")
+            )
             if same_context and score >= similarity_threshold * 100:
                 source_use_cases = list(risk.get("source_use_cases", []))
                 if not source_use_cases and risk.get("source_use_case"):
@@ -1387,11 +1388,10 @@ def main() -> None:
     result = run_pipeline(input_data, it_matrix)
 
     schema_path = Path(args.schema)
-    if schema_path.exists():
-        validate_against_schema(result, schema_path)
-        print("Schema validation: PASSED")
-    else:
-        print(f"Warning: schema file not found at '{schema_path}' — validation skipped.")
+    if not schema_path.is_file():
+        parser.error(f"schema file not found at '{schema_path}'; no output written")
+    validate_against_schema(result, schema_path)
+    print("Schema validation: PASSED")
 
     out_json = Path(args.out_json)
     out_json.parent.mkdir(parents=True, exist_ok=True)

@@ -1,9 +1,3 @@
-# .github/workflows/rcm-tests.yml
-#
-# Runs the RCM Builder test suite (including the hackathon fixture tests in
-# tests/test_rcm_fixtures.py) on every push and pull request. Adding this
-# directly closes the "no CI-enforcement of the test suite" gap named in
-# AUDIT-CRITERIA.md.
 name: RCM Builder tests
 
 on:
@@ -11,20 +5,25 @@ on:
     branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   test:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11", "3.12"]
     steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          python-version: "3.11"
-
-      # TODO: point this at wherever dependencies are actually declared
-      # (requirements.txt, pyproject.toml, etc.) — this assumes requirements.txt.
-      - name: Install dependencies
-        run: pip install -r requirements.txt
-
-      - name: Run test suite
-        run: pytest -v
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install reviewed test dependency versions
+        run: python -m pip install -r requirements.txt -c constraints-ci.txt
+      - name: Run offline suite and synthetic CLI regressions
+        run: python -m pytest tests/ -v
