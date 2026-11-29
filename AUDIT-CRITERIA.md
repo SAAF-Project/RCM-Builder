@@ -113,10 +113,12 @@ before UC8 remains a human procedure, not a technical enforcement claim.
 
 ### November 29 input-boundary follow-up
 
-All 37 earlier tests remain; 27 additional cases in
+All 37 earlier tests remain; 37 additional cases in
 `tests/test_input_completeness.py` reject malformed or contentless declared risk collections
 instead of silently dropping supplied records. The real CLI rejects mixed
 valid/invalid input with exit 2 before changing existing JSON/Markdown output.
-Unrelated metadata remains tolerated. These checks establish supplied-record
+Differing simultaneous aliases inside named groups are rejected before output;
+identical aliases remain compatible and are processed once. Unrelated metadata
+remains tolerated. These checks establish supplied-record
 types, not semantic completeness of upstream data or a proven UC6/UC8 transfer.
 No new normative requirement, producer, schema or model capability is introduced.

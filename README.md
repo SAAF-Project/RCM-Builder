@@ -314,7 +314,9 @@ objects in their arrays. Malformed collection types, contentless declared record
 records now stop processing before new JSON/Markdown is written. Existing output
 files remain intact; the CLI exits 2 and identifies incomplete risk input. This
 does not establish that upstream source data is complete. Unrelated metadata
-remains tolerated, and existing collection-alias precedence is unchanged.
+remains tolerated. Simultaneous collection aliases inside a named group must
+contain identical records; differing aliases fail visibly rather than silently
+discarding the later collection. Identical aliases are processed once.
 
 All 37 prior tests are retained; 27 additional cases exercise mixed records,
 nested/named collections, metadata compatibility and the real CLI preserving

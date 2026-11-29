@@ -695,7 +695,16 @@ def _extract_group_items(container: Any) -> list[dict]:
     declared = [(key, _object_entries(container[key], key))
                 for key in _COLLECTION_KEYS if key in container]
     if declared:
-        return declared[0][1]  # Preserve the existing collection-alias precedence.
+        first_key, first_items = declared[0]
+        # Aliases may repeat the same records, but must not hide other input.
+        # JSON comparison retains value types while ignoring object key order.
+        first_value = json.dumps(first_items, sort_keys=True)
+        for key, items in declared[1:]:
+            if json.dumps(items, sort_keys=True) != first_value:
+                raise RiskInputError(
+                    f"ambiguous risk collection aliases: {first_key} and {key} differ"
+                )
+        return first_items
 
     if any(container.get(field) for field in ("cause", "risk_description", "description", "summary", "event", "impact")):
         return [container]

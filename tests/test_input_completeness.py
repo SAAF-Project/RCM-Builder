@@ -58,8 +58,14 @@ def test_unrelated_scalar_list_and_dict_metadata_remains_tolerated():
     assert first==second
 
 
-def test_real_cli_rejects_partial_input_without_touching_existing_artifacts(tmp_path):
-    data=source();data["use_cases"][0]["risks"].append("malformed supplied risk")
+@pytest.mark.parametrize("ambiguous_alias", [False, True])
+def test_real_cli_rejects_partial_input_without_touching_existing_artifacts(tmp_path, ambiguous_alias):
+    data=source()
+    if ambiguous_alias:
+        data["historical_risks"]={"risks":[{"description":"First risk"}],
+                                  "findings":[{"description":"Second risk"}]}
+    else:
+        data["use_cases"][0]["risks"].append("malformed supplied risk")
     incoming=tmp_path/"input.json";incoming.write_text(json.dumps(data))
     output=tmp_path/"result.json";markdown=tmp_path/"result.md"
     output.write_bytes(b"previous reviewed JSON artifact");markdown.write_bytes(b"previous reviewed Markdown artifact")
@@ -96,3 +102,33 @@ def test_named_single_risk_with_supported_text_fields_still_produces_a_record():
     data=source();data["historical_risks"]={"description":"Synthetic historical risk","source_reference":"H-01"}
     risks=parse_use_cases(data)
     assert len(risks)==4 and risks[-1]["source_reference"]=="H-01"
+
+
+@pytest.mark.parametrize("as_list", [False, True])
+@pytest.mark.parametrize("alias", ["findings", "records"])
+def test_distinct_simultaneous_named_aliases_fail_instead_of_discarding_records(as_list, alias):
+    wrapper={"risks":[{"description":"First supplied risk","source_reference":"A"}],
+             alias:[{"description":"Second supplied risk","source_reference":"B"}]}
+    data=source();data["historical_risks"]=[wrapper] if as_list else wrapper
+    with pytest.raises(RiskInputError,match="ambiguous risk collection aliases"):
+        parse_use_cases(data)
+
+
+@pytest.mark.parametrize("empty_first", [False, True])
+def test_empty_alias_cannot_hide_a_supplied_collection(empty_first):
+    supplied=[{"description":"Supplied risk"}]
+    wrapper={"risks":[] if empty_first else supplied,
+             "findings":supplied if empty_first else []}
+    data=source();data["historical_risks"]=wrapper
+    with pytest.raises(RiskInputError,match="ambiguous risk collection aliases"):
+        parse_use_cases(data)
+
+
+@pytest.mark.parametrize("records", [[], [{"description":"Risk A","source_reference":"A"}],
+    [{"description":"Risk A","source_reference":"A"},{"description":"Risk B","source_reference":"B"}]])
+def test_identical_aliases_remain_compatible_and_are_processed_once(records):
+    data=source();data["historical_risks"]={"risks":records}
+    expected=parse_use_cases(data)
+    # Object field ordering does not make otherwise identical aliases ambiguous.
+    data["historical_risks"]["findings"]=[dict(reversed(list(item.items()))) for item in records]
+    assert parse_use_cases(data)==expected
