@@ -4,7 +4,8 @@ name: RCM Builder (UC7)
 repo: SAAF-Project/RCM-Builder
 island: planning
 # The owner can adjust this as the agent moves through the maturity stages.
-maturity: ready   # building | ready | tested | improving
+maturity: ready   # existing map classification; not a production-readiness claim
+confirmed: false  # named owner acceptance and runtime evidence remain pending
 category: "Risk & Controls"
 language: Python
 depends_on: []            # consumes UC1-UC6 outputs as files, not as repos on the map
@@ -12,7 +13,7 @@ tags: [RCM, GIAS, UC7, COSO, COBIT, ITGC]
 open_slots: 0
 description: "Builds a Risk and Control Matrix from UC1-UC5 risk inputs: normalise risks, design controls, validate IT dependencies."
 
-# The approved mandate. Changing this requires a pull request.
+# Descriptive mandate. Owner acceptance and enforcement are separate; changes require a PR.
 mandate:
   purpose: >-
     Turn the use-case risk inputs and the IT dependency matrix into a traceable,

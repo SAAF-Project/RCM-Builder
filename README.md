@@ -220,13 +220,13 @@ RCM Builder/
 python -m pytest tests/ -v
 ```
 
-29 tests covering: rich source ingestion, traceability, risk normalization, deduplication, risk-specific control design, appetite-aware scoring, IT dependency assessment, IPE evaluation, reliability downgrade logic, UC6-derived risk generation, full pipeline schema validation, and Markdown output.
+37 offline tests covering: rich source ingestion, traceability, risk normalization, deduplication, risk-specific control design, appetite-aware scoring, IT dependency assessment, IPE evaluation, reliability downgrade logic, UC6-derived risk generation, full pipeline schema validation, and Markdown output.
 
 ---
 
 ## Using with an AI Agent
 
-The file `prompts/audit-use-cases/rcm-builder-agent.md` contains a system prompt for an LLM-based RCM builder. It enforces:
+The file `prompts/audit-use-cases/rcm-builder-agent.md` contains a system prompt for an LLM-based RCM builder. It describes the intended behavior; the prompt alone does not enforce it:
 
 - Canonical Cause→Event→Impact risk format
 - No duplicate or orphan risks
@@ -246,3 +246,87 @@ See `regulatory/control-mappings/rcm-frameworks.md` for full reference tables:
 - IPE reliability levels
 - Inherent risk score matrix
 - Residual risk reduction factors
+
+---
+
+## Limitations & human-review gate
+
+The output is a **draft** Risk Control Matrix. A human auditor must review and approve it before it is used or handed to the Audit Work Program Agent (UC8); `agent.yaml` lists this approval under `human_approval_required_for`. Do not use it unattended.
+
+Known limitations, as far as they can be read from the code and this README:
+
+- Scoring is rule-based. Inherent risk starts from fixed default scores per risk category (see *Risk Scoring*), so it reflects the taxonomy, not an assessment of the entity.
+- Controls are designed by rules from the risk text. They are proposals, not tested controls.
+- Deduplication uses fuzzy text matching (default threshold 0.65, same process context required). Near-threshold rewordings may merge or split wrongly.
+- UC6-derived IT risks get fixed placeholder scores (impact 4, likelihood 3).
+- The pipeline only knows what is in the input files. It does not check whether the inputs are complete.
+- TODO(owner): add any other limitations you know of (for example, input volumes or risk categories not tested).
+
+## Guardrails
+
+The pipeline is deterministic Python. It reads the input JSON files and writes the output files, and it calls no model and runs no shell commands. No prohibited command from SAAF's `regulatory/guardrails/allowed-commands.md` (`rm`, `sudo`, `curl`, `wget`, `ssh`, `scp`, `chmod`, `chown`, `cron`, runtime `pip install`) appears in `tools/scripts/`. Dependencies are installed once, before a run (see *Installation*), never at runtime.
+
+The prompt in `prompts/audit-use-cases/rcm-builder-agent.md` is for separate, LLM-assisted use. TODO(owner): if you use it with an AI tool, state which model and tool permissions apply.
+
+## Maintainer, licence and plan
+
+- **Maintainer(s):** TODO(owner): name the maintainer(s) and the SAAF session / team (developer + auditor).
+- **Licence:** TODO(owner): licence to be decided by Stichting SAAF.
+- **Plans:** related use-case 7 plans in SAAF-Project are [`plans/hackathon-2/the-control-freaks-uc7-rcm-builder.md`](https://github.com/SAAF-Project/SAAF-Project/blob/main/plans/hackathon-2/the-control-freaks-uc7-rcm-builder.md) and [`plans/hackathon-2/frank-van-dissel-uc7-rcm-builder.md`](https://github.com/SAAF-Project/SAAF-Project/blob/main/plans/hackathon-2/frank-van-dissel-uc7-rcm-builder.md). The implementation plan is [`docs/superpowers/plans/2026-04-21-rcm-builder.md`](docs/superpowers/plans/2026-04-21-rcm-builder.md). TODO(owner): confirm which plan this repository implements.
+- **Audit criteria:** `AUDIT-CRITERIA.md` is proposed in PR #3 (issue #2).
+
+
+## Geteste CI en afhandeling van bestaand werk
+
+`.github/workflows/rcm-tests.yml` voert alle 64 tests uit op Python 3.11 en 3.12,
+met gepinde Actions, alleen leesrechten en zonder bewaarde checkoutcredentials.
+`constraints-ci.txt` legt de gebruikte testafhankelijkheden vast; installeer lokaal
+met `python -m pip install -r requirements.txt -c constraints-ci.txt` voor dezelfde
+pakketversies. De runtimevereisten in `requirements.txt` blijven daarnaast zichtbaar.
+
+De criteria van Tijn Helsloot uit PR #3 zijn eerder via PR #7 gedocumenteerd. Deze
+batch behoudt zijn auteurscommits, HTML-titlefix en zes regressie-intenties.
+De oorspronkelijke voorgestelde raw-arrayfixtures blijven ongewijzigd onder
+`tests/fixtures/proposals/`; ze passen niet rechtstreeks op het invoercontract.
+`tests/fixtures/regression_input.json` bevat expliciete synthetische testgevallen.
+Deze tests bewijzen geen automatische betekenisextractie uit Nederlandse incidenttekst.
+
+De CLI schrijft geen nieuwe output wanneer het vereiste schema ontbreekt.
+De proces- en subprocesvelden moeten nu beide gelijk zijn om te kunnen ontdubbelen;
+een ontbrekend subproces wist dus geen bekende procesgrens meer uit. Ontbreken
+procesvelden aan beide kanten, dan bewijst een match nog geen gedeelde echte
+bedrijfscontext: de auditor moet de inputkwaliteit en bronverwijzingen controleren.
+Herhaalde runs hebben dezelfde inhoud, uitgezonderd de bedoelde `generated_at`-tijd.
+De HTML-export neutraliseert titel én tabelcellen; er wordt geen browsercode uit
+synthetische invoer uitgevoerd.
+
+Alle tests zijn lokaal/synthetisch. Geen provider, klantomgeving, productie-ITGC,
+modelweerbaarheid of menselijk goedkeuringsproces is hiermee getoetst. Het manifest
+beschrijft de beoogde grenzen; `max_runtime_minutes` en de goedkeuring vóór UC8 zijn
+niet als afdwingbare runtimegate geïmplementeerd. Een groene PR-run is geen merge
+of automatische productiegoedkeuring. Eigenaar, CODEOWNERS en licentie blijven
+expliciete besluiten; er wordt geen gebruiksrecht of verantwoordelijke verzonnen.
+
+## Declared input completeness and recovery
+
+The declared `use_cases[].risks` and named UC2–UC5 risk collections require
+objects in their arrays. Malformed collection types, contentless declared records or mixed valid/invalid
+records now stop processing before new JSON/Markdown is written. Existing output
+files remain intact; the CLI exits 2 and identifies incomplete risk input. This
+does not establish that upstream source data is complete. Unrelated metadata
+remains tolerated. Simultaneous collection aliases inside a named group must
+contain identical records; differing aliases fail visibly rather than silently
+discarding the later collection. Identical aliases are processed once.
+
+All 37 prior tests are retained; 27 additional cases exercise mixed records,
+nested/named collections, metadata compatibility and the real CLI preserving
+previous artifacts. No model, provider or new producer/adapter is introduced.
+
+Thank you for your contribution. In preparation for the SAAF symposium on
+8 December 2026, this follow-up preserves Tijn Helsloot's original PR #3 commits
+and their integration in [PR #6](https://github.com/SAAF-Project/RCM-Builder/pull/6).
+It was prepared without prior individual coordination. Validation and recovery
+details are recorded in the PR and CI. A complete verified Git bundle and restored
+clone precede this repair; revert the follow-up commit or review a first-parent
+merge revert against later work, without rewriting history. Original source PRs
+are not closed before their adoption is verified on the default branch.
