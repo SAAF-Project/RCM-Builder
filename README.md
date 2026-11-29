@@ -278,7 +278,7 @@ The prompt in `prompts/audit-use-cases/rcm-builder-agent.md` is for separate, LL
 
 ## Geteste CI en afhandeling van bestaand werk
 
-`.github/workflows/rcm-tests.yml` voert alle 55 tests uit op Python 3.11 en 3.12,
+`.github/workflows/rcm-tests.yml` voert alle 64 tests uit op Python 3.11 en 3.12,
 met gepinde Actions, alleen leesrechten en zonder bewaarde checkoutcredentials.
 `constraints-ci.txt` legt de gebruikte testafhankelijkheden vast; installeer lokaal
 met `python -m pip install -r requirements.txt -c constraints-ci.txt` voor dezelfde
@@ -310,13 +310,13 @@ expliciete besluiten; er wordt geen gebruiksrecht of verantwoordelijke verzonnen
 ## Declared input completeness and recovery
 
 The declared `use_cases[].risks` and named UC2–UC5 risk collections require
-objects in their arrays. Malformed collection types or mixed valid/invalid
+objects in their arrays. Malformed collection types, contentless declared records or mixed valid/invalid
 records now stop processing before new JSON/Markdown is written. Existing output
 files remain intact; the CLI exits 2 and identifies incomplete risk input. This
 does not establish that upstream source data is complete. Unrelated metadata
 remains tolerated, and existing collection-alias precedence is unchanged.
 
-All 37 prior tests are retained; 18 additional cases exercise mixed records,
+All 37 prior tests are retained; 27 additional cases exercise mixed records,
 nested/named collections, metadata compatibility and the real CLI preserving
 previous artifacts. No model, provider or new producer/adapter is introduced.
 

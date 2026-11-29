@@ -640,11 +640,19 @@ def _object_entries(value: Any, location: str) -> list[dict]:
     return value
 
 
-def _flatten_risk_items(group_context: dict, items: list[dict]) -> list[dict]:
+def _require_risk_content(risk: dict, location: str) -> None:
+    fields = set(_TEXT_KEYS) | {"cause", "event", "impact", "condition", "driver", "consequence", "outcome"}
+    if not any(isinstance(risk.get(field), str) and risk[field].strip() for field in fields):
+        raise RiskInputError(f"{location} has no substantive risk content")
+
+
+def _flatten_risk_items(group_context: dict, items: list[dict], *, strict: bool = False) -> list[dict]:
     flattened: list[dict] = []
     for index, raw_risk in enumerate(items, start=1):
         if not isinstance(raw_risk, dict):
             continue
+        if strict:
+            _require_risk_content(raw_risk, f"risk record {index}")
 
         cause, event, impact = _extract_cause_event_impact(raw_risk)
         risk_source = str(raw_risk.get("risk_source") or group_context.get("risk_source") or "Consolidated Risk Sources")
@@ -718,7 +726,7 @@ def _parse_named_collection(name: str, value: Any, *, strict: bool = False) -> l
                     "objective": item.get("objective", ""),
                     "risk_category": item.get("risk_category"),
                 }
-                flattened.extend(_flatten_risk_items(group_context, _extract_group_items(item)))
+                flattened.extend(_flatten_risk_items(group_context, _extract_group_items(item), strict=True))
             elif isinstance(item, dict):
                 group_context = {
                     "source_use_case": item.get("use_case_id") or source_use_case,
@@ -730,7 +738,7 @@ def _parse_named_collection(name: str, value: Any, *, strict: bool = False) -> l
                     "objective": item.get("objective", ""),
                     "risk_category": item.get("risk_category"),
                 }
-                flattened.extend(_flatten_risk_items(group_context, [item]))
+                flattened.extend(_flatten_risk_items(group_context, [item], strict=strict))
         return flattened
 
     if isinstance(value, dict):
@@ -744,7 +752,11 @@ def _parse_named_collection(name: str, value: Any, *, strict: bool = False) -> l
             "objective": value.get("objective", ""),
             "risk_category": value.get("risk_category"),
         }
-        flattened.extend(_flatten_risk_items(group_context, _extract_group_items(value)))
+        declared_wrapper = any(key in value for key in _COLLECTION_KEYS)
+        items = _extract_group_items(value)
+        if strict and not declared_wrapper and not items:
+            raise RiskInputError(f"{name} has no substantive risk content")
+        flattened.extend(_flatten_risk_items(group_context, items, strict=strict or declared_wrapper))
 
     return flattened
 
@@ -785,7 +797,7 @@ def parse_use_cases(input_data: dict) -> list[dict]:
                 raise ValueError(
                     f"Use case '{use_case_id}' risk #{index} is missing risk content fields"
                 )
-        flat.extend(_flatten_risk_items(group_context, [risk for risk in risks if isinstance(risk, dict)]))
+        flat.extend(_flatten_risk_items(group_context, risks, strict=True))
 
     handled_keys = {"context", "processes", "use_cases"}
     for key, value in input_data.items():

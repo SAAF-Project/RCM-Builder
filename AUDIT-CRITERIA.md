@@ -69,7 +69,7 @@ RCM Builder is a deterministic, three-stage Python pipeline — **no LLM in the 
 Honest limits an auditor would reasonably expect this agent to address, that it currently does not (or only partly does):
 
 - **No prompt-injection guidance for the LLM-assisted companion prompt.** `prompts/audit-use-cases/rcm-builder-agent.md` instructs an LLM operator on RCM-building logic but has no explicit instruction to treat risk-description text as *data, not instructions* (OWASP LLM01 — Prompt Injection). If this prompt is ever used to feed an LLM with untrusted third-party risk text (e.g. scraped incident tickets), a crafted description could attempt to steer the model's classification or control design. The deterministic Python pipeline itself is not exposed to this risk — only the parallel prompt-based workflow is.
-- **CI is present, branch protection is not established by this change.** The full 55-test suite runs on PRs on Python 3.11 and 3.12. A green run is version-bound synthetic evidence; repository settings still determine whether merging requires it.
+- **CI is present, branch protection is not established by this change.** The full 64-test suite runs on PRs on Python 3.11 and 3.12. A green run is version-bound synthetic evidence; repository settings still determine whether merging requires it.
 - **Runtime ranges and CI constraints are separate.** `requirements.txt` retains the declared minimums. `constraints-ci.txt` pins all installed test/runtime dependency versions for reproducible CI. This is not a vulnerability assessment or a production dependency policy.
 - **No access control or run-provenance logging.** As a local CLI tool this is by design, but there is nothing recording *who* ran the pipeline with *which* inputs and *when* — relevant if RCM Builder output is later relied upon as audit evidence (see Observability, below).
 - **Fuzzy-dedup similarity threshold (0.65) is not independently stress-tested at the boundary.** Unit tests cover clear-merge and clear-no-merge cases; adversarial or near-threshold inputs (e.g. deliberately reworded risk text intended to dodge deduplication) are not covered.
@@ -113,8 +113,8 @@ before UC8 remains a human procedure, not a technical enforcement claim.
 
 ### November 29 input-boundary follow-up
 
-All 37 earlier tests remain; 18 additional cases in
-`tests/test_input_completeness.py` reject malformed declared risk collections
+All 37 earlier tests remain; 27 additional cases in
+`tests/test_input_completeness.py` reject malformed or contentless declared risk collections
 instead of silently dropping supplied records. The real CLI rejects mixed
 valid/invalid input with exit 2 before changing existing JSON/Markdown output.
 Unrelated metadata remains tolerated. These checks establish supplied-record

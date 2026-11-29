@@ -77,3 +77,22 @@ def test_real_cli_rejects_partial_input_without_touching_existing_artifacts(tmp_
 def test_wrong_root_and_use_case_entries_cannot_become_a_partial_result():
     for data in ([],None,{"use_cases":[source()["use_cases"][0],None]}):
         with pytest.raises(RiskInputError):build_draft_rcm(data)
+
+
+@pytest.mark.parametrize("value", [{"not_risk":"supplied invalid record"}, [{}], [{"note":"supplied record"}], [{"description":"  "}], {"risks":[{}]}])
+def test_contentless_declared_records_cannot_disappear_or_create_placeholder_risks(value):
+    data=source();data["historical_risks"]=value
+    with pytest.raises(RiskInputError,match="no substantive risk content"):
+        build_draft_rcm(data)
+
+
+@pytest.mark.parametrize("value", [[], {"risks":[]}, [{"risks":[]}]])
+def test_explicit_empty_named_collections_remain_compatible(value):
+    data=source();data["historical_risks"]=value
+    assert parse_use_cases(data)==parse_use_cases(source())
+
+
+def test_named_single_risk_with_supported_text_fields_still_produces_a_record():
+    data=source();data["historical_risks"]={"description":"Synthetic historical risk","source_reference":"H-01"}
+    risks=parse_use_cases(data)
+    assert len(risks)==4 and risks[-1]["source_reference"]=="H-01"
