@@ -278,7 +278,7 @@ The prompt in `prompts/audit-use-cases/rcm-builder-agent.md` is for separate, LL
 
 ## Geteste CI en afhandeling van bestaand werk
 
-`.github/workflows/rcm-tests.yml` voert alle 37 tests uit op Python 3.11 en 3.12,
+`.github/workflows/rcm-tests.yml` voert alle 55 tests uit op Python 3.11 en 3.12,
 met gepinde Actions, alleen leesrechten en zonder bewaarde checkoutcredentials.
 `constraints-ci.txt` legt de gebruikte testafhankelijkheden vast; installeer lokaal
 met `python -m pip install -r requirements.txt -c constraints-ci.txt` voor dezelfde
@@ -306,3 +306,25 @@ beschrijft de beoogde grenzen; `max_runtime_minutes` en de goedkeuring vóór UC
 niet als afdwingbare runtimegate geïmplementeerd. Een groene PR-run is geen merge
 of automatische productiegoedkeuring. Eigenaar, CODEOWNERS en licentie blijven
 expliciete besluiten; er wordt geen gebruiksrecht of verantwoordelijke verzonnen.
+
+## Declared input completeness and recovery
+
+The declared `use_cases[].risks` and named UC2–UC5 risk collections require
+objects in their arrays. Malformed collection types or mixed valid/invalid
+records now stop processing before new JSON/Markdown is written. Existing output
+files remain intact; the CLI exits 2 and identifies incomplete risk input. This
+does not establish that upstream source data is complete. Unrelated metadata
+remains tolerated, and existing collection-alias precedence is unchanged.
+
+All 37 prior tests are retained; 18 additional cases exercise mixed records,
+nested/named collections, metadata compatibility and the real CLI preserving
+previous artifacts. No model, provider or new producer/adapter is introduced.
+
+Thank you for your contribution. In preparation for the SAAF symposium on
+8 December 2026, this follow-up preserves Tijn Helsloot's original PR #3 commits
+and their integration in [PR #6](https://github.com/SAAF-Project/RCM-Builder/pull/6).
+It was prepared without prior individual coordination. Validation and recovery
+details are recorded in the PR and CI. A complete verified Git bundle and restored
+clone precede this repair; revert the follow-up commit or review a first-parent
+merge revert against later work, without rewriting history. Original source PRs
+are not closed before their adoption is verified on the default branch.

@@ -627,6 +627,19 @@ def _extract_cause_event_impact(raw_risk: dict) -> tuple[str, str, str]:
     return (cause, event, impact)
 
 
+class RiskInputError(ValueError):
+    """A declared risk collection cannot be completely inspected."""
+
+
+def _object_entries(value: Any, location: str) -> list[dict]:
+    if not isinstance(value, list):
+        raise RiskInputError(f"{location} must be an array of objects")
+    for index, item in enumerate(value):
+        if not isinstance(item, dict):
+            raise RiskInputError(f"{location}[{index}] must be an object")
+    return value
+
+
 def _flatten_risk_items(group_context: dict, items: list[dict]) -> list[dict]:
     flattened: list[dict] = []
     for index, raw_risk in enumerate(items, start=1):
@@ -671,17 +684,17 @@ def _extract_group_items(container: Any) -> list[dict]:
     if not isinstance(container, dict):
         return []
 
-    for key in _COLLECTION_KEYS:
-        value = container.get(key)
-        if isinstance(value, list):
-            return [item for item in value if isinstance(item, dict)]
+    declared = [(key, _object_entries(container[key], key))
+                for key in _COLLECTION_KEYS if key in container]
+    if declared:
+        return declared[0][1]  # Preserve the existing collection-alias precedence.
 
     if any(container.get(field) for field in ("cause", "risk_description", "description", "summary", "event", "impact")):
         return [container]
     return []
 
 
-def _parse_named_collection(name: str, value: Any) -> list[dict]:
+def _parse_named_collection(name: str, value: Any, *, strict: bool = False) -> list[dict]:
     source_use_case, risk_source = _default_source_metadata(name)
     flattened: list[dict] = []
 
@@ -691,8 +704,10 @@ def _parse_named_collection(name: str, value: Any) -> list[dict]:
         return parse_use_cases(nested)
 
     if isinstance(value, list):
+        if strict:
+            _object_entries(value, name)
         for item in value:
-            if isinstance(item, dict) and any(isinstance(item.get(key), list) for key in _COLLECTION_KEYS):
+            if isinstance(item, dict) and any(key in item for key in _COLLECTION_KEYS):
                 group_context = {
                     "source_use_case": item.get("use_case_id") or item.get("id") or source_use_case,
                     "risk_source": item.get("risk_source") or item.get("source_type") or risk_source,
@@ -743,9 +758,11 @@ def parse_use_cases(input_data: dict) -> list[dict]:
     - consolidated collections like `historical_risks`, `incidents`,
       `fraud_scenarios`, `regulatory_risks`, and `risk_sources`
     """
+    if not isinstance(input_data, dict):
+        raise RiskInputError("risk input must be an object")
     flat: list[dict] = []
 
-    for use_case in input_data.get("use_cases", []):
+    for use_case in _object_entries(input_data.get("use_cases", []), "use_cases"):
         use_case_id = use_case.get("id", "<unknown>")
         required_fields = ["id", "process_id", "process_name"]
         missing = [field for field in required_fields if field not in use_case]
@@ -762,10 +779,8 @@ def parse_use_cases(input_data: dict) -> list[dict]:
             "objective": use_case.get("objective", ""),
             "risk_category": use_case.get("risk_category"),
         }
-        risks = use_case.get("risks", [])
+        risks = _object_entries(use_case.get("risks", []), f"use_cases[{use_case_id}].risks")
         for index, raw_risk in enumerate(risks, start=1):
-            if not isinstance(raw_risk, dict):
-                continue
             if not any(raw_risk.get(field) for field in ("cause", "risk_description", "description", "summary", "event", "impact")):
                 raise ValueError(
                     f"Use case '{use_case_id}' risk #{index} is missing risk content fields"
@@ -776,8 +791,11 @@ def parse_use_cases(input_data: dict) -> list[dict]:
     for key, value in input_data.items():
         if key in handled_keys:
             continue
+        strict = key.lower() in _SOURCE_TYPE_DEFAULTS or key.lower() in _COLLECTION_KEYS
+        if strict and not isinstance(value, (dict, list)):
+            raise RiskInputError(f"{key} must be a risk object or an array of objects")
         if isinstance(value, (dict, list)):
-            flat.extend(_parse_named_collection(key, value))
+            flat.extend(_parse_named_collection(key, value, strict=strict))
 
     return flat
 
@@ -1177,9 +1195,9 @@ def _build_quality_checks(context: dict, raw_risks: list[dict], output_risks: li
 
 
 def build_draft_rcm(input_data: dict) -> dict:
+    raw_risks = parse_use_cases(input_data)
     context = parse_context(input_data)
     objective_lookup = _build_objective_lookup(context, input_data.get("use_cases", []))
-    raw_risks = parse_use_cases(input_data)
     normalized = [normalize_risk(risk) for risk in raw_risks]
     deduped = deduplicate_risks(normalized)
 
@@ -1385,7 +1403,10 @@ def main() -> None:
 
     input_data = json.loads(Path(args.input).read_text())
     it_matrix = json.loads(Path(args.it_matrix).read_text())
-    result = run_pipeline(input_data, it_matrix)
+    try:
+        result = run_pipeline(input_data, it_matrix)
+    except RiskInputError as exc:
+        parser.error(f"incomplete risk input: {exc}; no output written")
 
     schema_path = Path(args.schema)
     if not schema_path.is_file():
