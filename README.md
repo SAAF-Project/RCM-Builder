@@ -90,7 +90,9 @@ application-only binding, IPE is recorded as N/A. The compiler checks coverage
 and cross-references. Bound-mode scoring gives no risk reduction credit for IT
 controls on the basis of dependency mapping alone. The RCM CLI independently recalculates the expected matrix
 from the same evidence and rejects a different planning draft, a modified matrix
-or missing source inventory before producing output. Existing unbound matrices
+or missing source inventory before producing output. The result records the
+draft and inventory digests. A derived IT risk keeps the source references
+from every contributing control binding, system and report. Existing unbound matrices
 remain supported through the legacy invocation above.
 
 Retain the scope, reviewed inventory, produced matrix and RCM results together

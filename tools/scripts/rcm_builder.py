@@ -1483,7 +1483,14 @@ def to_markdown_table(rcm: dict) -> str:
 def run_pipeline(input_data: dict, it_matrix: dict, *, it_evidence: dict | None = None) -> dict:
     draft = build_draft_rcm(input_data)
     verify_matrix(input_data, draft, it_matrix, it_evidence)
-    return apply_it_validation(draft, it_matrix, mapping_only=it_evidence is not None)
+    result = apply_it_validation(draft, it_matrix, mapping_only=it_evidence is not None)
+    if it_evidence is not None:
+        result["uc6_evidence_binding"] = {
+            "contract": it_matrix["contract"],
+            "draft_sha256": it_matrix["uc6_draft_sha256"],
+            "inventory_sha256": it_matrix["uc6_evidence_sha256"],
+        }
+    return result
 
 
 def main() -> None:

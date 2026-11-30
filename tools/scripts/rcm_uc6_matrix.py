@@ -107,11 +107,13 @@ def compile_matrix(scope: dict, evidence: dict) -> dict:
             "control_id": control_id,
             "system_name": systems[system_id]["name"],
             "itgc_dependency_types": binding["itgc_dependency_types"],
+            "source_references": [binding["source_ref"], systems[system_id]["source_ref"]],
         }
         if "report_id" in binding:
             report = reports.get(binding["report_id"])
             if report is None or report["system_id"] != system_id:
                 raise UC6EvidenceError(f"unknown or mismatched report for {control_id}")
+            row["source_references"].append(report["source_ref"])
             row["ipe_details"] = {
                 key: report[key] for key in (
                     "report_name", "system_generated", "editable_after_export", "reconciliation_exists",

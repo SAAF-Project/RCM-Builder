@@ -135,6 +135,9 @@ No new normative requirement, producer, schema or model capability is introduced
   and dependency categories. The training fixture yields a weak IPE assessment
   for an editable and unreconciled export, and N/A for application-only controls.
   Dependency mapping earns no residual-risk reduction without ITGC testing.
+- **RCM-UC6-04 [code]** — A derived IT risk retains the parent risk references
+  and the inventory references for every contributing control binding, system
+  and report. The RCM records the bound draft and inventory digests.
 
 The tests are deterministic and use synthetic training data. Review of actual
 evidence references, coverage of real systems, and model evaluations remain

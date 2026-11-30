@@ -54,6 +54,19 @@ def test_uc6_inventory_reaches_native_stage3(tmp_path):
         assert risk["stage3"]["final_residual_risk"] == risk["stage2"]["inherent_risk_score"]
     derived = [risk for risk in rcm["risks"] if risk["stage1"].get("uc6_generated")]
     assert len(derived) == 2
+    assert derived[0]["stage1"]["source_references"] == [
+        "FIND-001", "INC-017", "training-control-walkthrough#1", "training-asset-register#2",
+        "training-control-walkthrough#2", "training-asset-register#3", "training-report-catalog#5",
+    ]
+    assert derived[1]["stage1"]["source_references"] == [
+        "TRAINING-SECTION-3", "training-control-walkthrough#3", "training-asset-register#2",
+        "training-control-walkthrough#4", "training-asset-register#3", "training-report-catalog#5",
+    ]
+    assert rcm["uc6_evidence_binding"] == {
+        "contract": "saaf.uc6-it-matrix/v1",
+        "draft_sha256": read_json(matrix)["uc6_draft_sha256"],
+        "inventory_sha256": read_json(matrix)["uc6_evidence_sha256"],
+    }
     for risk in derived:
         assert risk["stage2"]["preliminary_residual_risk"] == risk["stage2"]["inherent_risk_score"]
         assert risk["stage3"]["controls_it_assessment"][0]["control_reliability"] == "Not Assessed"
@@ -146,3 +159,4 @@ def test_legacy_matrix_allows_unrelated_contract_metadata(source):
     matrix["draft_sha256"] = "external draft reference"
     actual = run_pipeline(data, matrix)
     assert actual["risks"] == expected["risks"]
+    assert "uc6_evidence_binding" not in actual

@@ -160,7 +160,7 @@ def _build_uc6_risk(
     new_risk_id: str,
     control_id: str,
     new_risk_description: str,
-    source_reference: str,
+    source_references: list[str],
     *,
     mapping_only: bool,
 ) -> dict:
@@ -191,7 +191,7 @@ def _build_uc6_risk(
             "risk_category": "IT",
             "source_use_cases": list(dict.fromkeys(stage1.get("source_use_cases", []) + ["UC6"])),
             "risk_sources": list(dict.fromkeys(stage1.get("risk_sources", []) + ["UC6 IT Validation"])),
-            "source_references": list(dict.fromkeys(stage1.get("source_references", []) + [source_reference])),
+            "source_references": list(dict.fromkeys(stage1.get("source_references", []) + source_references)),
             "gias_compliance": {
                 "standard_13_2": True,
                 "standard_13_6": True,
@@ -267,14 +267,14 @@ def apply_it_validation(draft_rcm: dict, it_matrix: dict, *, mapping_only: bool 
         best_reduction = 0.0
         uc6_issue_descriptions: list[str] = []
         generated_uc6_risk_ids: list[str] = []
-        primary_issue_reference = ""
+        uc6_issue_sources: list[str] = []
 
         for control in controls:
             control_id = control["control_id"]
+            matrix_entry = matrix_lookup.get(control_id)
             if not control.get("it_dependent", False):
                 assessment = _non_it_assessment(control)
             else:
-                matrix_entry = matrix_lookup.get(control_id)
                 if matrix_entry is None:
                     assessment = {
                         "control_id": control_id,
@@ -338,8 +338,12 @@ def apply_it_validation(draft_rcm: dict, it_matrix: dict, *, mapping_only: bool 
             ):
                 new_risk_description = _build_new_risk_description(assessment)
                 uc6_issue_descriptions.append(new_risk_description)
-                if not primary_issue_reference:
-                    primary_issue_reference = assessment.get("report_name") or assessment.get("system_name") or control_id
+                if mapping_only and matrix_entry is not None:
+                    uc6_issue_sources.extend(matrix_entry["source_references"])
+                elif not uc6_issue_sources:
+                    uc6_issue_sources.append(
+                        assessment.get("report_name") or assessment.get("system_name") or control_id
+                    )
 
         if uc6_issue_descriptions and not risk.get("stage1", {}).get("uc6_generated"):
             new_risk_id = f"RISK-{next_risk_index:04d}"
@@ -353,7 +357,7 @@ def apply_it_validation(draft_rcm: dict, it_matrix: dict, *, mapping_only: bool 
                     new_risk_id,
                     new_control_id,
                     "; ".join(dict.fromkeys(uc6_issue_descriptions)),
-                    primary_issue_reference or risk["risk_id"],
+                    uc6_issue_sources or [risk["risk_id"]],
                     mapping_only=mapping_only,
                 )
             )
