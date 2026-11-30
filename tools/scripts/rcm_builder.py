@@ -756,6 +756,14 @@ def _flatten_risk_items(group_context: dict, items: list[dict], *, strict: bool 
     return flattened
 
 
+def _check_risk_group_fields(group: dict, collection_keys: tuple[str, ...]) -> None:
+    for key, value in group.items():
+        if key in collection_keys or key in {"metadata", "notes"}:
+            continue
+        if key in _COLLECTION_KEYS or key == "rows" or isinstance(value, (dict, list)):
+            raise RiskInputError(f"unsupported field {key!r} beside a declared risk collection")
+
+
 def _extract_group_items(container: Any) -> list[dict]:
     if isinstance(container, list):
         return [item for item in container if isinstance(item, dict)]
@@ -767,11 +775,7 @@ def _extract_group_items(container: Any) -> list[dict]:
     declared = [(key, _object_entries(container[key], key))
                 for key in _COLLECTION_KEYS if key in container]
     if declared:
-        for key, value in container.items():
-            if key in _COLLECTION_KEYS or key in {"metadata", "notes"}:
-                continue
-            if key == "rows" or isinstance(value, (dict, list)):
-                raise RiskInputError(f"unsupported field {key!r} beside a declared risk collection")
+        _check_risk_group_fields(container, _COLLECTION_KEYS)
         first_key, first_items = declared[0]
         # Aliases may repeat the same records, but must not hide other input.
         # JSON comparison retains value types while ignoring object key order.
@@ -862,6 +866,7 @@ def parse_use_cases(input_data: dict, *, has_uc1_map: bool = False) -> list[dict
 
     for use_case in _object_entries(input_data.get("use_cases", []), "use_cases"):
         _reject_schema_tagged_risk_input(use_case)
+        _check_risk_group_fields(use_case, ("risks",))
         use_case_id = use_case.get("id", "<unknown>")
         required_fields = ["id", "process_id"] if has_uc1_map else ["id", "process_id", "process_name"]
         missing = [field for field in required_fields if field not in use_case]

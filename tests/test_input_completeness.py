@@ -77,6 +77,14 @@ def test_declared_source_wrappers_still_accept_and_trace_records():
     assert risks[-1]["source_reference"] == "D-01"
 
 
+@pytest.mark.parametrize("field", ["rows", "findings", "unlabelled_collection"])
+def test_legacy_groups_reject_undeclared_sibling_collections(field):
+    data = source()
+    data["use_cases"][0][field] = [{"description": "Unapproved synthetic disposition"}]
+    with pytest.raises(RiskInputError, match=f"unsupported field '{field}'"):
+        build_draft_rcm(data)
+
+
 @pytest.mark.parametrize("payload", [
     {"rows": [{"description": "Unapproved synthetic disposition"}]},
     {"rows": {"description": "Unapproved synthetic disposition"}},
