@@ -132,3 +132,24 @@ def test_unresolvable_input_leaves_previous_files_untouched(case, tmp_path):
     assert run.returncode == 2
     assert "UC1" in run.stderr and "no output written" in run.stderr
     assert all(output.read_text() == "previous fixture" for output in previous)
+
+@pytest.mark.parametrize("level", ["group", "risk"])
+@pytest.mark.parametrize("field", ["process_name", "sub_process_name"])
+@pytest.mark.parametrize("value", [False, 0, None, [], {}])
+def test_declared_uc1_labels_must_be_strings(level, field, value):
+    from rcm_builder import RiskInputError
+    data = inputs()
+    risk = data.pop("historical_risks")[0]
+    group = {"process_id": "P1", "sub_process_id": "S", "risks": [risk]}
+    data["historical_risks"] = [group]
+    (risk if level == "risk" else group)[field] = value
+    with pytest.raises(RiskInputError, match=field):
+        run_pipeline(data, {})
+
+
+def test_empty_labels_can_resolve_from_the_supplied_map():
+    data = inputs()
+    for risk in data["historical_risks"]:
+        risk.update(process_name="", sub_process_name="")
+    stages = [r["stage1"] for r in run_pipeline(data, {})["risks"]]
+    assert all(row["process_name"] and row["sub_process_name"] for row in stages)

@@ -518,13 +518,13 @@ def _bind_uc1_labels(risks: list[dict], processes: dict) -> None:
             raise RiskInputError(f"UC1 unknown process_id {pid!r}")
         labels = {"process_name": processes[pid]["process_name"]}
         cid = risk["sub_process_id"]
-        if cid != "" or risk["sub_process_name"]:
+        if cid != "" or risk["sub_process_name"] != "":
             cid = _uc1_string(risk, "sub_process_id")
             if (pid, cid) not in children:
                 raise RiskInputError(f"UC1 unknown sub_process_id {cid!r} in process {pid!r}")
             labels["sub_process_name"] = children[pid, cid]["sub_process_name"]
         for key, label in labels.items():
-            if risk[key] and risk[key] != label:
+            if risk[key] != "" and risk[key] != label:
                 raise RiskInputError(f"UC1 {key} conflicts with the map for {(pid, cid)!r}")
             risk[key] = label
 
@@ -683,6 +683,13 @@ def _require_risk_content(risk: dict, location: str) -> None:
         raise RiskInputError(f"{location} has no substantive risk content")
 
 
+def _uc1_label(record: dict, key: str) -> str:
+    value = record.get(key, "")
+    if not isinstance(value, str):
+        raise RiskInputError(f"UC1 {key} must be a string when supplied")
+    return value
+
+
 def _risk_process_fields(group: dict, risk: dict, has_uc1_map: bool) -> dict:
     fields = ("process_id", "process_name", "sub_process_id", "sub_process_name")
     if not has_uc1_map:
@@ -692,11 +699,13 @@ def _risk_process_fields(group: dict, risk: dict, has_uc1_map: bool) -> dict:
     same_parent = pid == group.get("process_id")
     cid = risk.get("sub_process_id", group.get("sub_process_id", "") if same_parent else "")
     same_child = same_parent and cid == group.get("sub_process_id")
+    parent_label = _uc1_label(group, "process_name") if same_parent else ""
+    child_label = _uc1_label(group, "sub_process_name") if same_child else ""
     return {
         "process_id": pid,
-        "process_name": risk.get("process_name") or (group.get("process_name", "") if same_parent else ""),
+        "process_name": _uc1_label(risk, "process_name") or parent_label,
         "sub_process_id": cid,
-        "sub_process_name": risk.get("sub_process_name") or (group.get("sub_process_name", "") if same_child else ""),
+        "sub_process_name": _uc1_label(risk, "sub_process_name") or child_label,
     }
 
 
