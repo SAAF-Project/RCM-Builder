@@ -134,6 +134,7 @@ No new normative requirement, producer, schema or model capability is introduced
 - **RCM-UC6-03 [code]** — In the native CLI, preserve the supplied system, report
   and dependency categories. The training fixture yields a weak IPE assessment
   for an editable and unreconciled export, and N/A for application-only controls.
+  Dependency mapping earns no residual-risk reduction without ITGC testing.
 
 The tests are deterministic and use synthetic training data. Review of actual
 evidence references, coverage of real systems, and model evaluations remain

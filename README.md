@@ -87,7 +87,8 @@ Each binding supplies a control ID, primary host system, dependency types and a
 source reference. An IPE binding also identifies a report on that system and
 declares its generation, editability and reconciliation characteristics. For an
 application-only binding, IPE is recorded as N/A. The compiler checks coverage
-and cross-references. The RCM CLI independently recalculates the expected matrix
+and cross-references. Bound-mode scoring gives no risk reduction credit for IT
+controls on the basis of dependency mapping alone. The RCM CLI independently recalculates the expected matrix
 from the same evidence and rejects a different planning draft, a modified matrix
 or missing source inventory before producing output. Existing unbound matrices
 remain supported through the legacy invocation above.

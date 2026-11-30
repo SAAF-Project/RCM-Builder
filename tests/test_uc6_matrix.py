@@ -48,6 +48,10 @@ def test_uc6_inventory_reaches_native_stage3(tmp_path):
     assert set(assessed) == {"CTRL-0001", "CTRL-0002", "CTRL-0003", "CTRL-0004"}
     assert assessed["CTRL-0001"]["system_name"] == "Practice Ledger"
     assert assessed["CTRL-0001"]["ipe_validation_level"] == "N/A"
+    assert assessed["CTRL-0001"]["control_reliability"] == "Not Assessed"
+    assert "untested" in assessed["CTRL-0001"]["downgrade_reason"]
+    for risk in rcm["risks"][:2]:
+        assert risk["stage3"]["final_residual_risk"] == risk["stage2"]["inherent_risk_score"]
     assert assessed["CTRL-0002"]["system_name"] == "Practice Reporting"
     assert assessed["CTRL-0002"]["report_name"] == "Journal exception export"
     assert assessed["CTRL-0002"]["ipe_validation_level"] == "Weak"

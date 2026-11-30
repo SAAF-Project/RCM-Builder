@@ -92,6 +92,11 @@ def _describe_itgc_control(dep_types: list[str], system_name: str, report_name: 
 
 
 def _build_new_risk_description(assessment: dict) -> str:
+    if assessment["control_reliability"] == "Not Assessed" and assessment.get("system_name"):
+        return (
+            f"UC6 mapped an IT dependency over '{assessment['system_name']}' "
+            "whose supporting ITGC effectiveness has not been tested."
+        )
     if assessment["control_reliability"] == "Not Assessed":
         return (
             "UC6 identified an unassessed IT dependency: the underlying system or report "
@@ -228,7 +233,7 @@ def _build_uc6_risk(
     }
 
 
-def apply_it_validation(draft_rcm: dict, it_matrix: dict) -> dict:
+def apply_it_validation(draft_rcm: dict, it_matrix: dict, *, mapping_only: bool = False) -> dict:
     matrix_lookup = {
         entry["control_id"]: entry
         for entry in it_matrix.get("it_dependency_matrix", [])
@@ -284,6 +289,14 @@ def apply_it_validation(draft_rcm: dict, it_matrix: dict) -> dict:
                         dep_info["ipe_validation_level"],
                         return_downgrade=True,
                     )
+                    reason = (
+                        f"IPE validation level is '{dep_info['ipe_validation_level']}'; reliability downgraded."
+                        if downgraded else ""
+                    )
+                    if mapping_only and reliability in ("Reliable", "Partially Reliable"):
+                        reliability = "Not Assessed"
+                        reason = "UC6 records the dependency; ITGC effectiveness remains untested."
+                        downgraded = True
                     additional_itgc_control_required = (
                         reliability != "Reliable" or dep_info["ipe_validation_level"] in ("Weak", "None")
                     )
@@ -295,10 +308,7 @@ def apply_it_validation(draft_rcm: dict, it_matrix: dict) -> dict:
                         "ipe_validation_level": dep_info["ipe_validation_level"],
                         "control_reliability": reliability,
                         "reliability_downgraded": downgraded,
-                        "downgrade_reason": (
-                            f"IPE validation level is '{dep_info['ipe_validation_level']}'; reliability downgraded."
-                            if downgraded else ""
-                        ),
+                        "downgrade_reason": reason,
                         "additional_itgc_control_required": additional_itgc_control_required,
                         "itgc_control_description": (
                             _describe_itgc_control(
@@ -311,7 +321,10 @@ def apply_it_validation(draft_rcm: dict, it_matrix: dict) -> dict:
                     }
 
             it_assessments.append(assessment)
-            best_reduction = max(best_reduction, _RELIABILITY_REDUCTION.get(assessment["control_reliability"], 0.0))
+            if not (mapping_only and control.get("it_dependent", False)):
+                best_reduction = max(
+                    best_reduction, _RELIABILITY_REDUCTION.get(assessment["control_reliability"], 0.0),
+                )
 
             if not risk.get("stage1", {}).get("uc6_generated") and (
                 assessment["control_reliability"] in ("Unreliable", "Not Assessed")
