@@ -767,6 +767,11 @@ def _extract_group_items(container: Any) -> list[dict]:
     declared = [(key, _object_entries(container[key], key))
                 for key in _COLLECTION_KEYS if key in container]
     if declared:
+        for key, value in container.items():
+            if key in _COLLECTION_KEYS or key in {"metadata", "notes"}:
+                continue
+            if key == "rows" or isinstance(value, (dict, list)):
+                raise RiskInputError(f"unsupported field {key!r} beside a declared risk collection")
         first_key, first_items = declared[0]
         # Aliases may repeat the same records, but must not hide other input.
         # JSON comparison retains value types while ignoring object key order.

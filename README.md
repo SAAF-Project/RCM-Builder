@@ -373,6 +373,8 @@ At the top level, declare risks in `use_cases`, a named UC2–UC5 collection,
 including `rows`, `items`, `records` and fields of a single unwrapped risk, stop
 the CLI even alongside valid risks. Put custom metadata under `metadata`.
 `context`, `processes` and the existing Planning handoff fields remain supported.
+Inside a named group, keep supplementary structured metadata under `metadata`
+or `notes`. Unsupported sibling collections fail instead of being dropped.
 Schema-tagged dossiers such as a UC3 disposition draft require a separate
 reviewed conversion before they can supply risks. UC6 still uses `--it-matrix`.
 

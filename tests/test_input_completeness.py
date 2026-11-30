@@ -89,6 +89,10 @@ def test_declared_source_wrappers_still_accept_and_trace_records():
         {"description": "Unapproved synthetic disposition"}]}]},
     {"risk_sources": {"items": [{"schema": "uc3-disposition-draft/v1",
                                 "description": "Unapproved synthetic disposition"}]}},
+    {"risk_sources": {"items": [{"description": "Declared synthetic risk"}],
+                      "rows": [{"description": "Undeclared synthetic disposition"}]}},
+    {"risk_sources": [{"items": [{"description": "Declared synthetic risk"}],
+                       "custom_collection": {"summary": "Undeclared synthetic disposition"}}]},
 ])
 def test_cli_refuses_disposition_data_before_replacing_output(tmp_path, payload):
     incoming = tmp_path / "input.json"
