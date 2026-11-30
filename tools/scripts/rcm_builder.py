@@ -1181,8 +1181,8 @@ def _evaluate_design_gap(risk: dict, controls: list[dict], is_redundant: bool) -
 
 
 def _find_empty_sub_processes(context: dict, raw_risks: list[dict]) -> list[dict]:
-    mapped_sub_process_ids = {
-        risk.get("sub_process_id", "")
+    mapped_sub_processes = {
+        (risk["process_id"], risk["sub_process_id"])
         for risk in raw_risks
         if risk.get("sub_process_id")
     }
@@ -1191,7 +1191,7 @@ def _find_empty_sub_processes(context: dict, raw_risks: list[dict]) -> list[dict
     for process_id, process in context.get("processes", {}).items():
         for sub_process in process.get("sub_processes", []):
             sub_process_id = sub_process.get("sub_process_id", "")
-            if sub_process_id and sub_process_id not in mapped_sub_process_ids:
+            if sub_process_id and (process_id, sub_process_id) not in mapped_sub_processes:
                 empty_sub_processes.append({
                     "process_id": process_id,
                     "process_name": process.get("process_name", ""),
@@ -1460,7 +1460,14 @@ def to_markdown_table(rcm: dict) -> str:
     def _cell(value: str) -> str:
         return str(value).replace("|", "\\|")
 
-    return "\n".join("| " + " | ".join(_cell(value) for value in row) + " |" for row in rows)
+    lines = ["| " + " | ".join(_cell(value) for value in row) + " |" for row in rows]
+    coverage = rcm.get("quality_checks", {}).get("structural_integrity", {})
+    if coverage.get("empty_sub_processes"):
+        lines.extend(["", "### Uncovered UC1 sub-processes", ""])
+        for item in coverage["empty_sub_processes"]:
+            lines.append(f"- {item['process_id']}/{item['sub_process_id']} — "
+                         f"{item['process_name']} / {item['sub_process_name']}")
+    return "\n".join(lines)
 
 
 def run_pipeline(input_data: dict, it_matrix: dict) -> dict:

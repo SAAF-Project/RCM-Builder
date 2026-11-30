@@ -10,7 +10,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools/scripts"))
 
-from rcm_builder import run_pipeline
+from rcm_builder import run_pipeline, to_markdown_table
 
 
 def inputs():
@@ -42,6 +42,21 @@ def test_parent_scopes_child_labels_and_refinement_preserves_them():
         assert (stage["process_name"], stage["sub_process_name"]) == expected[stage["process_id"]]
         seen.add(stage["process_id"])
     assert seen == set(expected)
+
+
+def test_coverage_uses_both_parent_and_child_in_json_and_markdown():
+    data = inputs()
+    data["historical_risks"] = data["historical_risks"][:1]
+    rcm = run_pipeline(data, {})
+    coverage = rcm["quality_checks"]["structural_integrity"]
+    assert coverage == {"passed": False, "empty_sub_processes": [
+        {"process_id": "P2", "process_name": "Orders",
+         "sub_process_id": "S", "sub_process_name": "Order review"}]}
+    assert "P2/S" in to_markdown_table(rcm)
+    assert "Order review" in to_markdown_table(rcm)
+    full = run_pipeline(inputs(), {})
+    assert full["quality_checks"]["structural_integrity"] == {"passed": True, "empty_sub_processes": []}
+    assert "Uncovered UC1" not in to_markdown_table(full)
 
 
 def test_process_without_child_reference_and_legacy_without_map():
