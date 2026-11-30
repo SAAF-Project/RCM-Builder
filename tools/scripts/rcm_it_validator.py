@@ -161,12 +161,16 @@ def _build_uc6_risk(
     control_id: str,
     new_risk_description: str,
     source_reference: str,
+    *,
+    mapping_only: bool,
 ) -> dict:
     stage1 = template_risk["stage1"]
     control = _draft_uc6_control(control_id, new_risk_description)
     inherent_score = 12
-    preliminary_residual = round(inherent_score * (1 - _DESIGN_REDUCTION[control["control_design_effectiveness"]]), 2)
-    final_residual = round(inherent_score * (1 - _RELIABILITY_REDUCTION["Partially Reliable"]), 2)
+    reliability = "Not Assessed" if mapping_only else "Partially Reliable"
+    design_reduction = 0.0 if mapping_only else _DESIGN_REDUCTION[control["control_design_effectiveness"]]
+    preliminary_residual = round(inherent_score * (1 - design_reduction), 2)
+    final_residual = round(inherent_score * (1 - _RELIABILITY_REDUCTION[reliability]), 2)
     return {
         "risk_id": new_risk_id,
         "stage1": {
@@ -216,9 +220,11 @@ def _build_uc6_risk(
                     "report_name": "",
                     "itgc_dependency_type": [],
                     "ipe_validation_level": "N/A",
-                    "control_reliability": "Partially Reliable",
-                    "reliability_downgraded": False,
-                    "downgrade_reason": "",
+                    "control_reliability": reliability,
+                    "reliability_downgraded": mapping_only,
+                    "downgrade_reason": (
+                        "The proposed ITGC validation review has not been performed." if mapping_only else ""
+                    ),
                     "additional_itgc_control_required": False,
                     "itgc_control_description": "",
                 }
@@ -348,6 +354,7 @@ def apply_it_validation(draft_rcm: dict, it_matrix: dict, *, mapping_only: bool 
                     new_control_id,
                     "; ".join(dict.fromkeys(uc6_issue_descriptions)),
                     primary_issue_reference or risk["risk_id"],
+                    mapping_only=mapping_only,
                 )
             )
 

@@ -50,8 +50,13 @@ def test_uc6_inventory_reaches_native_stage3(tmp_path):
     assert assessed["CTRL-0001"]["ipe_validation_level"] == "N/A"
     assert assessed["CTRL-0001"]["control_reliability"] == "Not Assessed"
     assert "untested" in assessed["CTRL-0001"]["downgrade_reason"]
-    for risk in rcm["risks"][:2]:
+    for risk in rcm["risks"]:
         assert risk["stage3"]["final_residual_risk"] == risk["stage2"]["inherent_risk_score"]
+    derived = [risk for risk in rcm["risks"] if risk["stage1"].get("uc6_generated")]
+    assert len(derived) == 2
+    for risk in derived:
+        assert risk["stage2"]["preliminary_residual_risk"] == risk["stage2"]["inherent_risk_score"]
+        assert risk["stage3"]["controls_it_assessment"][0]["control_reliability"] == "Not Assessed"
     assert assessed["CTRL-0002"]["system_name"] == "Practice Reporting"
     assert assessed["CTRL-0002"]["report_name"] == "Journal exception export"
     assert assessed["CTRL-0002"]["ipe_validation_level"] == "Weak"
