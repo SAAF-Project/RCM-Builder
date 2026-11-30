@@ -63,7 +63,7 @@ def test_uc6_inventory_reaches_native_stage3(tmp_path):
         "training-control-walkthrough#4", "training-asset-register#3", "training-report-catalog#5",
     ]
     assert rcm["uc6_evidence_binding"] == {
-        "contract": "saaf.uc6-it-matrix/v1",
+        "contract": "saaf.uc6-it-matrix/v2",
         "draft_sha256": read_json(matrix)["uc6_draft_sha256"],
         "inventory_sha256": read_json(matrix)["uc6_evidence_sha256"],
     }
@@ -160,3 +160,20 @@ def test_legacy_matrix_allows_unrelated_contract_metadata(source):
     actual = run_pipeline(data, matrix)
     assert actual["risks"] == expected["risks"]
     assert "uc6_evidence_binding" not in actual
+
+
+
+def test_previous_bound_matrix_is_verified_and_enriched_from_its_source(source):
+    data, scope, evidence = source
+    current = compile_matrix(scope, evidence)
+    previous = deepcopy(current)
+    previous["contract"] = "saaf.uc6-it-matrix/v1"
+    for row in previous["it_dependency_matrix"]:
+        del row["source_references"]
+    current_result = run_pipeline(data, current, it_evidence=evidence)
+    upgraded_result = run_pipeline(data, previous, it_evidence=evidence)
+    assert upgraded_result["risks"] == current_result["risks"]
+    assert upgraded_result["uc6_evidence_binding"] == current_result["uc6_evidence_binding"]
+    previous["it_dependency_matrix"][1]["ipe_details"]["editable_after_export"] = False
+    with pytest.raises(UC6EvidenceError, match="does not match"):
+        run_pipeline(data, previous, it_evidence=evidence)

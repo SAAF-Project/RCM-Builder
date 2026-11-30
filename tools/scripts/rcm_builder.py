@@ -1482,7 +1482,7 @@ def to_markdown_table(rcm: dict) -> str:
 
 def run_pipeline(input_data: dict, it_matrix: dict, *, it_evidence: dict | None = None) -> dict:
     draft = build_draft_rcm(input_data)
-    verify_matrix(input_data, draft, it_matrix, it_evidence)
+    it_matrix = verify_matrix(input_data, draft, it_matrix, it_evidence)
     result = apply_it_validation(draft, it_matrix, mapping_only=it_evidence is not None)
     if it_evidence is not None:
         result["uc6_evidence_binding"] = {

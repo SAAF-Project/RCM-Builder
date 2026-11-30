@@ -12,7 +12,8 @@ from jsonschema import Draft202012Validator
 
 SCHEMA = Path(__file__).resolve().parents[2] / "outputs/schemas/uc6-evidence.schema.json"
 CONTRACT_PREFIX = "saaf.uc6-it-matrix/"
-CONTRACT = f"{CONTRACT_PREFIX}v1"
+LEGACY_BOUND_CONTRACT = f"{CONTRACT_PREFIX}v1"
+CONTRACT = f"{CONTRACT_PREFIX}v2"
 
 
 class UC6EvidenceError(ValueError):
@@ -131,16 +132,27 @@ def compile_matrix(scope: dict, evidence: dict) -> dict:
     }
 
 
-def verify_matrix(input_data: dict, draft: dict, matrix: dict, evidence: dict | None) -> None:
+def verify_matrix(input_data: dict, draft: dict, matrix: dict, evidence: dict | None) -> dict:
     if evidence is None:
         contract = matrix.get("contract")
         uses_uc6_contract = isinstance(contract, str) and contract.startswith(CONTRACT_PREFIX)
         if uses_uc6_contract or {"uc6_draft_sha256", "uc6_evidence_sha256"} & matrix.keys():
             raise UC6EvidenceError("a bound matrix requires its UC6 evidence inventory")
-        return
-    expected = compile_matrix(review_scope(input_data, draft), evidence)
+        return matrix
+    enriched = compile_matrix(review_scope(input_data, draft), evidence)
+    expected = enriched
+    if matrix.get("contract") == LEGACY_BOUND_CONTRACT:
+        expected = {
+            **enriched,
+            "contract": LEGACY_BOUND_CONTRACT,
+            "it_dependency_matrix": [
+                {key: value for key, value in row.items() if key != "source_references"}
+                for row in enriched["it_dependency_matrix"]
+            ],
+        }
     if _json_bytes(matrix) != _json_bytes(expected):
         raise UC6EvidenceError("matrix does not match the current draft and supplied UC6 evidence")
+    return enriched
 
 
 def _write_new(path: Path, data: dict) -> None:

@@ -92,8 +92,9 @@ controls on the basis of dependency mapping alone. The RCM CLI independently rec
 from the same evidence and rejects a different planning draft, a modified matrix
 or missing source inventory before producing output. The result records the
 draft and inventory digests. A derived IT risk keeps the source references
-from every contributing control binding, system and report. Existing unbound matrices
-remain supported through the legacy invocation above.
+from every contributing control binding, system and report. A v1 bound matrix is accepted only when its original rows match
+the recomputed inventory. RCM then uses the recomputed v2 evidence references.
+Existing unbound matrices remain supported through the legacy invocation above.
 
 Retain the scope, reviewed inventory, produced matrix and RCM results together
 as private engagement evidence. Source references are declarations by the person
