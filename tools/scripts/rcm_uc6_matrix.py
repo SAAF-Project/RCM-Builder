@@ -11,7 +11,8 @@ from pathlib import Path
 from jsonschema import Draft202012Validator
 
 SCHEMA = Path(__file__).resolve().parents[2] / "outputs/schemas/uc6-evidence.schema.json"
-CONTRACT = "saaf.uc6-it-matrix/v1"
+CONTRACT_PREFIX = "saaf.uc6-it-matrix/"
+CONTRACT = f"{CONTRACT_PREFIX}v1"
 
 
 class UC6EvidenceError(ValueError):
@@ -122,16 +123,17 @@ def compile_matrix(scope: dict, evidence: dict) -> dict:
 
     return {
         "contract": CONTRACT,
-        "draft_sha256": scope["draft_sha256"],
-        "evidence_sha256": _digest(evidence),
+        "uc6_draft_sha256": scope["draft_sha256"],
+        "uc6_evidence_sha256": _digest(evidence),
         "it_dependency_matrix": matrix,
     }
 
 
 def verify_matrix(input_data: dict, draft: dict, matrix: dict, evidence: dict | None) -> None:
-    has_binding = any(key in matrix for key in ("contract", "draft_sha256", "evidence_sha256"))
     if evidence is None:
-        if has_binding:
+        contract = matrix.get("contract")
+        uses_uc6_contract = isinstance(contract, str) and contract.startswith(CONTRACT_PREFIX)
+        if uses_uc6_contract or {"uc6_draft_sha256", "uc6_evidence_sha256"} & matrix.keys():
             raise UC6EvidenceError("a bound matrix requires its UC6 evidence inventory")
         return
     expected = compile_matrix(review_scope(input_data, draft), evidence)

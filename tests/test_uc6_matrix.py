@@ -127,3 +127,13 @@ def test_cli_does_not_replace_inputs_or_publish_invalid_matrix(source, tmp_path)
     assert process.returncode == 2
     assert "duplicate JSON member" in process.stderr
     assert not output.exists()
+
+
+def test_legacy_matrix_allows_unrelated_contract_metadata(source):
+    data, _, _ = source
+    matrix = read_json(FIXTURES / "sample_it_matrix.json")
+    expected = run_pipeline(data, matrix)
+    matrix["contract"] = "engagement-matrix/v2"
+    matrix["draft_sha256"] = "external draft reference"
+    actual = run_pipeline(data, matrix)
+    assert actual["risks"] == expected["risks"]
