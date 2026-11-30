@@ -131,7 +131,10 @@ _SOURCE_TYPE_DEFAULTS = {
     "risk_sources": ("UC2-UC5", "Consolidated Risk Sources"),
 }
 _RISK_INPUT_COLLECTIONS = {*_SOURCE_TYPE_DEFAULTS, "risks", "findings"}
-_RISK_INPUT_ENVELOPE_KEYS = {"context", "processes", "use_cases", "metadata", "notes"}
+_RISK_INPUT_ENVELOPE_KEYS = {
+    "context", "processes", "use_cases", "metadata", "notes", "submitted_by",
+    "planning_handoff_format", "planning_bundle_sha256", "planning_risk_count",
+}
 
 _SCENARIO_BLUEPRINTS = [
     {
@@ -670,6 +673,11 @@ class RiskInputError(ValueError):
     """A declared risk collection cannot be completely inspected."""
 
 
+def _reject_schema_tagged_risk_input(record: dict) -> None:
+    if "schema" in record:
+        raise RiskInputError("schema-tagged documents are not supported as risk input")
+
+
 def _object_entries(value: Any, location: str) -> list[dict]:
     if not isinstance(value, list):
         raise RiskInputError(f"{location} must be an array of objects")
@@ -716,6 +724,7 @@ def _flatten_risk_items(group_context: dict, items: list[dict], *, strict: bool 
     for index, raw_risk in enumerate(items, start=1):
         if not isinstance(raw_risk, dict):
             continue
+        _reject_schema_tagged_risk_input(raw_risk)
         if strict:
             _require_risk_content(raw_risk, f"risk record {index}")
 
@@ -754,6 +763,7 @@ def _extract_group_items(container: Any) -> list[dict]:
     if not isinstance(container, dict):
         return []
 
+    _reject_schema_tagged_risk_input(container)
     declared = [(key, _object_entries(container[key], key))
                 for key in _COLLECTION_KEYS if key in container]
     if declared:
@@ -841,12 +851,12 @@ def parse_use_cases(input_data: dict, *, has_uc1_map: bool = False) -> list[dict
     """
     if not isinstance(input_data, dict):
         raise RiskInputError("risk input must be an object")
-    if "schema" in input_data:
-        raise RiskInputError("schema-tagged documents are not supported as risk input")
+    _reject_schema_tagged_risk_input(input_data)
     has_uc1_map = has_uc1_map or bool(input_data.get("processes"))
     flat: list[dict] = []
 
     for use_case in _object_entries(input_data.get("use_cases", []), "use_cases"):
+        _reject_schema_tagged_risk_input(use_case)
         use_case_id = use_case.get("id", "<unknown>")
         required_fields = ["id", "process_id"] if has_uc1_map else ["id", "process_id", "process_name"]
         missing = [field for field in required_fields if field not in use_case]
@@ -877,12 +887,10 @@ def parse_use_cases(input_data: dict, *, has_uc1_map: bool = False) -> list[dict
         if key in _RISK_INPUT_ENVELOPE_KEYS:
             continue
         if key.lower() not in _RISK_INPUT_COLLECTIONS:
-            if key.lower() in _COLLECTION_KEYS or isinstance(value, (dict, list)):
-                raise RiskInputError(
-                    f"unsupported structured risk input field {key!r}; "
-                    "use a named risk collection or risk_sources"
-                )
-            continue
+            raise RiskInputError(
+                f"unsupported risk input field {key!r}; "
+                "use a named risk collection, risk_sources or metadata"
+            )
         if not isinstance(value, (dict, list)):
             raise RiskInputError(f"{key} must be a risk object or an array of objects")
         flat.extend(_parse_named_collection(key, value, has_uc1_map=has_uc1_map))

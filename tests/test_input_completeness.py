@@ -63,7 +63,7 @@ def test_unrelated_scalar_list_and_dict_metadata_remains_tolerated():
 def test_unknown_top_level_collections_are_not_risk_sources(key, include_supported_source):
     data = source() if include_supported_source else {}
     data[key] = [{"description": "Unapproved synthetic disposition", "incident_id": "D-01"}]
-    with pytest.raises(RiskInputError, match=f"unsupported structured risk input field '{key}'"):
+    with pytest.raises(RiskInputError, match=f"unsupported risk input field '{key}'"):
         build_draft_rcm(data)
 
 
@@ -80,8 +80,15 @@ def test_declared_source_wrappers_still_accept_and_trace_records():
 @pytest.mark.parametrize("payload", [
     {"rows": [{"description": "Unapproved synthetic disposition"}]},
     {"rows": {"description": "Unapproved synthetic disposition"}},
+    {"rows": "Unapproved synthetic disposition"},
+    {"rows": None},
+    {"description": "Unapproved synthetic disposition", "incident_id": "D-01"},
     {"dispositions": {"rows": [{"description": "Unapproved synthetic disposition"}]}},
     {"schema": "uc3-disposition-draft/v1", "dispositions": {"rows": []}},
+    {"risk_sources": [{"schema": "uc3-disposition-draft/v1", "items": [
+        {"description": "Unapproved synthetic disposition"}]}]},
+    {"risk_sources": {"items": [{"schema": "uc3-disposition-draft/v1",
+                                "description": "Unapproved synthetic disposition"}]}},
 ])
 def test_cli_refuses_disposition_data_before_replacing_output(tmp_path, payload):
     incoming = tmp_path / "input.json"

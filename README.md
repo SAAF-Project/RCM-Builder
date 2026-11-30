@@ -369,9 +369,10 @@ discarding the later collection. Identical aliases are processed once.
 
 At the top level, declare risks in `use_cases`, a named UC2–UC5 collection,
 `risks`, `findings` or `risk_sources`. Move a custom risk collection into
-`risk_sources` with an explicit source reference. Generic root `rows`, `items`,
-`records` and other unrecognised objects or arrays stop the CLI, even alongside
-valid risks. `notes` and `metadata` are excluded from risk extraction.
+`risk_sources` with an explicit source reference. Unrecognised root fields,
+including `rows`, `items`, `records` and fields of a single unwrapped risk, stop
+the CLI even alongside valid risks. Put custom metadata under `metadata`.
+`context`, `processes` and the existing Planning handoff fields remain supported.
 Schema-tagged dossiers such as a UC3 disposition draft require a separate
 reviewed conversion before they can supply risks. UC6 still uses `--it-matrix`.
 
