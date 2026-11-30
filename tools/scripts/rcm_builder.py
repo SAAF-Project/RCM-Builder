@@ -458,6 +458,13 @@ def _normalize_business_objectives(
     return normalized, next_index
 
 
+def _uc1_string(record: dict, key: str) -> str:
+    value = record.get(key)
+    if not isinstance(value, str) or not value.strip():
+        raise RiskInputError(f"UC1 {key} must be a non-empty string")
+    return value
+
+
 def parse_context(input_data: dict) -> dict:
     context = input_data.get("context", {})
     processes = input_data.get("processes", [])
@@ -465,21 +472,28 @@ def parse_context(input_data: dict) -> dict:
     process_map = {}
     objective_index = 1
 
-    for proc in processes:
-        proc_id = proc.get("process_id", "")
+    for proc in _object_entries(processes, "UC1 processes"):
+        proc_id = _uc1_string(proc, "process_id")
+        if proc_id in process_map:
+            raise RiskInputError(f"UC1 duplicate process_id {proc_id!r}")
         sub_processes = []
-        for sp in proc.get("sub_processes", []):
+        child_ids = set()
+        for sp in _object_entries(proc.get("sub_processes", []), "UC1 sub_processes"):
+            child_id = _uc1_string(sp, "sub_process_id")
+            if child_id in child_ids:
+                raise RiskInputError(f"UC1 duplicate sub_process_id {child_id!r} in process {proc_id!r}")
+            child_ids.add(child_id)
             objectives, objective_index = _normalize_business_objectives(
                 sp.get("business_objectives", []),
                 objective_index,
             )
             sub_processes.append({
-                "sub_process_id": sp.get("sub_process_id", ""),
-                "sub_process_name": sp.get("sub_process_name", ""),
+                "sub_process_id": child_id,
+                "sub_process_name": _uc1_string(sp, "sub_process_name"),
                 "business_objectives": objectives,
             })
         process_map[proc_id] = {
-            "process_name": proc.get("process_name", ""),
+            "process_name": _uc1_string(proc, "process_name"),
             "description": proc.get("description", ""),
             "sub_processes": sub_processes,
         }
@@ -490,6 +504,29 @@ def parse_context(input_data: dict) -> dict:
         "risk_appetite": context.get("risk_appetite", {}),
         "processes": process_map,
     }
+
+
+def _bind_uc1_labels(risks: list[dict], processes: dict) -> None:
+    """Resolve declared IDs against UC1. A process-level risk need not name a child."""
+    if not processes:
+        return
+    children = {(pid, child["sub_process_id"]): child for pid, process in processes.items()
+                for child in process["sub_processes"]}
+    for risk in risks:
+        pid = _uc1_string(risk, "process_id")
+        if pid not in processes:
+            raise RiskInputError(f"UC1 unknown process_id {pid!r}")
+        labels = {"process_name": processes[pid]["process_name"]}
+        cid = risk["sub_process_id"]
+        if cid != "" or risk["sub_process_name"]:
+            cid = _uc1_string(risk, "sub_process_id")
+            if (pid, cid) not in children:
+                raise RiskInputError(f"UC1 unknown sub_process_id {cid!r} in process {pid!r}")
+            labels["sub_process_name"] = children[pid, cid]["sub_process_name"]
+        for key, label in labels.items():
+            if risk[key] and risk[key] != label:
+                raise RiskInputError(f"UC1 {key} conflicts with the map for {(pid, cid)!r}")
+            risk[key] = label
 
 
 def _build_objective_lookup(context: dict, use_cases: list[dict]) -> dict[tuple[str, str, str], str]:
@@ -646,7 +683,24 @@ def _require_risk_content(risk: dict, location: str) -> None:
         raise RiskInputError(f"{location} has no substantive risk content")
 
 
-def _flatten_risk_items(group_context: dict, items: list[dict], *, strict: bool = False) -> list[dict]:
+def _risk_process_fields(group: dict, risk: dict, has_uc1_map: bool) -> dict:
+    fields = ("process_id", "process_name", "sub_process_id", "sub_process_name")
+    if not has_uc1_map:
+        return {key: risk.get(key) or group.get(key, "") for key in fields}
+    # A per-risk ID can override its group. Only inherit labels from the same identity.
+    pid = risk.get("process_id", group.get("process_id", ""))
+    same_parent = pid == group.get("process_id")
+    cid = risk.get("sub_process_id", group.get("sub_process_id", "") if same_parent else "")
+    same_child = same_parent and cid == group.get("sub_process_id")
+    return {
+        "process_id": pid,
+        "process_name": risk.get("process_name") or (group.get("process_name", "") if same_parent else ""),
+        "sub_process_id": cid,
+        "sub_process_name": risk.get("sub_process_name") or (group.get("sub_process_name", "") if same_child else ""),
+    }
+
+
+def _flatten_risk_items(group_context: dict, items: list[dict], *, strict: bool = False, has_uc1_map: bool = False) -> list[dict]:
     flattened: list[dict] = []
     for index, raw_risk in enumerate(items, start=1):
         if not isinstance(raw_risk, dict):
@@ -662,10 +716,7 @@ def _flatten_risk_items(group_context: dict, items: list[dict], *, strict: bool 
             "source_use_case": group_context["source_use_case"],
             "risk_source": risk_source,
             "source_reference": source_reference,
-            "process_id": raw_risk.get("process_id") or group_context.get("process_id", ""),
-            "process_name": raw_risk.get("process_name") or group_context.get("process_name", ""),
-            "sub_process_id": raw_risk.get("sub_process_id") or group_context.get("sub_process_id", ""),
-            "sub_process_name": raw_risk.get("sub_process_name") or group_context.get("sub_process_name", ""),
+            **_risk_process_fields(group_context, raw_risk, has_uc1_map),
             "objective": raw_risk.get("objective") or group_context.get("objective", ""),
             "cause": cause.strip(),
             "event": event.strip(),
@@ -711,14 +762,14 @@ def _extract_group_items(container: Any) -> list[dict]:
     return []
 
 
-def _parse_named_collection(name: str, value: Any, *, strict: bool = False) -> list[dict]:
+def _parse_named_collection(name: str, value: Any, *, strict: bool = False, has_uc1_map: bool = False) -> list[dict]:
     source_use_case, risk_source = _default_source_metadata(name)
     flattened: list[dict] = []
 
     if isinstance(value, dict) and "use_cases" in value:
         nested = dict(value)
         nested.setdefault("use_cases", value.get("use_cases", []))
-        return parse_use_cases(nested)
+        return parse_use_cases(nested, has_uc1_map=has_uc1_map)
 
     if isinstance(value, list):
         if strict:
@@ -735,7 +786,7 @@ def _parse_named_collection(name: str, value: Any, *, strict: bool = False) -> l
                     "objective": item.get("objective", ""),
                     "risk_category": item.get("risk_category"),
                 }
-                flattened.extend(_flatten_risk_items(group_context, _extract_group_items(item), strict=True))
+                flattened.extend(_flatten_risk_items(group_context, _extract_group_items(item), strict=True, has_uc1_map=has_uc1_map))
             elif isinstance(item, dict):
                 group_context = {
                     "source_use_case": item.get("use_case_id") or source_use_case,
@@ -747,7 +798,7 @@ def _parse_named_collection(name: str, value: Any, *, strict: bool = False) -> l
                     "objective": item.get("objective", ""),
                     "risk_category": item.get("risk_category"),
                 }
-                flattened.extend(_flatten_risk_items(group_context, [item], strict=strict))
+                flattened.extend(_flatten_risk_items(group_context, [item], strict=strict, has_uc1_map=has_uc1_map))
         return flattened
 
     if isinstance(value, dict):
@@ -765,12 +816,12 @@ def _parse_named_collection(name: str, value: Any, *, strict: bool = False) -> l
         items = _extract_group_items(value)
         if strict and not declared_wrapper and not items:
             raise RiskInputError(f"{name} has no substantive risk content")
-        flattened.extend(_flatten_risk_items(group_context, items, strict=strict or declared_wrapper))
+        flattened.extend(_flatten_risk_items(group_context, items, strict=strict or declared_wrapper, has_uc1_map=has_uc1_map))
 
     return flattened
 
 
-def parse_use_cases(input_data: dict) -> list[dict]:
+def parse_use_cases(input_data: dict, *, has_uc1_map: bool = False) -> list[dict]:
     """
     Flatten audit risk inputs into a single risk list.
 
@@ -781,20 +832,23 @@ def parse_use_cases(input_data: dict) -> list[dict]:
     """
     if not isinstance(input_data, dict):
         raise RiskInputError("risk input must be an object")
+    has_uc1_map = has_uc1_map or bool(input_data.get("processes"))
     flat: list[dict] = []
 
     for use_case in _object_entries(input_data.get("use_cases", []), "use_cases"):
         use_case_id = use_case.get("id", "<unknown>")
-        required_fields = ["id", "process_id", "process_name"]
+        required_fields = ["id", "process_id"] if has_uc1_map else ["id", "process_id", "process_name"]
         missing = [field for field in required_fields if field not in use_case]
         if missing:
+            if has_uc1_map:
+                raise RiskInputError(f"UC1 use case {use_case_id!r} is missing required fields: {missing}")
             raise ValueError(f"Use case '{use_case_id}' is missing required fields: {missing}")
 
         group_context = {
             "source_use_case": use_case["id"],
             "risk_source": use_case.get("risk_source") or _default_source_metadata(use_case["id"])[1],
             "process_id": use_case["process_id"],
-            "process_name": use_case["process_name"],
+            "process_name": use_case.get("process_name", ""),
             "sub_process_id": use_case.get("sub_process_id", ""),
             "sub_process_name": use_case.get("sub_process_name", ""),
             "objective": use_case.get("objective", ""),
@@ -806,7 +860,7 @@ def parse_use_cases(input_data: dict) -> list[dict]:
                 raise ValueError(
                     f"Use case '{use_case_id}' risk #{index} is missing risk content fields"
                 )
-        flat.extend(_flatten_risk_items(group_context, risks, strict=True))
+        flat.extend(_flatten_risk_items(group_context, risks, strict=True, has_uc1_map=has_uc1_map))
 
     handled_keys = {"context", "processes", "use_cases"}
     for key, value in input_data.items():
@@ -816,7 +870,7 @@ def parse_use_cases(input_data: dict) -> list[dict]:
         if strict and not isinstance(value, (dict, list)):
             raise RiskInputError(f"{key} must be a risk object or an array of objects")
         if isinstance(value, (dict, list)):
-            flat.extend(_parse_named_collection(key, value, strict=strict))
+            flat.extend(_parse_named_collection(key, value, strict=strict, has_uc1_map=has_uc1_map))
 
     return flat
 
@@ -1218,6 +1272,7 @@ def _build_quality_checks(context: dict, raw_risks: list[dict], output_risks: li
 def build_draft_rcm(input_data: dict) -> dict:
     raw_risks = parse_use_cases(input_data)
     context = parse_context(input_data)
+    _bind_uc1_labels(raw_risks, context["processes"])
     objective_lookup = _build_objective_lookup(context, input_data.get("use_cases", []))
     normalized = [normalize_risk(risk) for risk in raw_risks]
     deduped = deduplicate_risks(normalized)

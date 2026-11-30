@@ -68,6 +68,13 @@ Markdown output written to: outputs/rcm_output.md
 
 ## Input File Formats
 
+When the input includes a non-empty UC1 `processes` map, risk records refer to a process by
+`process_id` and may refer to a child by `sub_process_id`. Child IDs are scoped to their
+parent. The builder fills missing labels from that map and checks supplied labels against
+it. A process-level risk can omit the child ID and label. Unknown or ambiguous references
+stop the run before it writes either export. Without a UC1 map the builder retains the
+source records’ existing labels.
+
 ### Use-case input (`--input`)
 
 The pipeline supports both the legacy `use_cases[]` structure and richer UC2-UC5-style collections such as `historical_risks`, `incidents`, `fraud_scenarios`, `regulatory_risks`, and `risk_sources`.
