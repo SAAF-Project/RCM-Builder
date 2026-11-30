@@ -130,6 +130,8 @@ _SOURCE_TYPE_DEFAULTS = {
     "compliance_risks": ("UC5", "Regulatory and Compliance Inputs"),
     "risk_sources": ("UC2-UC5", "Consolidated Risk Sources"),
 }
+_RISK_INPUT_COLLECTIONS = {*_SOURCE_TYPE_DEFAULTS, "risks", "findings"}
+_RISK_INPUT_ENVELOPE_KEYS = {"context", "processes", "use_cases", "metadata", "notes"}
 
 _SCENARIO_BLUEPRINTS = [
     {
@@ -771,7 +773,7 @@ def _extract_group_items(container: Any) -> list[dict]:
     return []
 
 
-def _parse_named_collection(name: str, value: Any, *, strict: bool = False, has_uc1_map: bool = False) -> list[dict]:
+def _parse_named_collection(name: str, value: Any, *, has_uc1_map: bool = False) -> list[dict]:
     source_use_case, risk_source = _default_source_metadata(name)
     flattened: list[dict] = []
 
@@ -781,10 +783,8 @@ def _parse_named_collection(name: str, value: Any, *, strict: bool = False, has_
         return parse_use_cases(nested, has_uc1_map=has_uc1_map)
 
     if isinstance(value, list):
-        if strict:
-            _object_entries(value, name)
-        for item in value:
-            if isinstance(item, dict) and any(key in item for key in _COLLECTION_KEYS):
+        for item in _object_entries(value, name):
+            if any(key in item for key in _COLLECTION_KEYS):
                 group_context = {
                     "source_use_case": item.get("use_case_id") or item.get("id") or source_use_case,
                     "risk_source": item.get("risk_source") or item.get("source_type") or risk_source,
@@ -796,7 +796,7 @@ def _parse_named_collection(name: str, value: Any, *, strict: bool = False, has_
                     "risk_category": item.get("risk_category"),
                 }
                 flattened.extend(_flatten_risk_items(group_context, _extract_group_items(item), strict=True, has_uc1_map=has_uc1_map))
-            elif isinstance(item, dict):
+            else:
                 group_context = {
                     "source_use_case": item.get("use_case_id") or source_use_case,
                     "risk_source": item.get("risk_source") or item.get("source_type") or risk_source,
@@ -807,7 +807,7 @@ def _parse_named_collection(name: str, value: Any, *, strict: bool = False, has_
                     "objective": item.get("objective", ""),
                     "risk_category": item.get("risk_category"),
                 }
-                flattened.extend(_flatten_risk_items(group_context, [item], strict=strict, has_uc1_map=has_uc1_map))
+                flattened.extend(_flatten_risk_items(group_context, [item], strict=True, has_uc1_map=has_uc1_map))
         return flattened
 
     if isinstance(value, dict):
@@ -823,9 +823,9 @@ def _parse_named_collection(name: str, value: Any, *, strict: bool = False, has_
         }
         declared_wrapper = any(key in value for key in _COLLECTION_KEYS)
         items = _extract_group_items(value)
-        if strict and not declared_wrapper and not items:
+        if not declared_wrapper and not items:
             raise RiskInputError(f"{name} has no substantive risk content")
-        flattened.extend(_flatten_risk_items(group_context, items, strict=strict or declared_wrapper, has_uc1_map=has_uc1_map))
+        flattened.extend(_flatten_risk_items(group_context, items, strict=True, has_uc1_map=has_uc1_map))
 
     return flattened
 
@@ -841,6 +841,8 @@ def parse_use_cases(input_data: dict, *, has_uc1_map: bool = False) -> list[dict
     """
     if not isinstance(input_data, dict):
         raise RiskInputError("risk input must be an object")
+    if "schema" in input_data:
+        raise RiskInputError("schema-tagged documents are not supported as risk input")
     has_uc1_map = has_uc1_map or bool(input_data.get("processes"))
     flat: list[dict] = []
 
@@ -871,15 +873,19 @@ def parse_use_cases(input_data: dict, *, has_uc1_map: bool = False) -> list[dict
                 )
         flat.extend(_flatten_risk_items(group_context, risks, strict=True, has_uc1_map=has_uc1_map))
 
-    handled_keys = {"context", "processes", "use_cases"}
     for key, value in input_data.items():
-        if key in handled_keys:
+        if key in _RISK_INPUT_ENVELOPE_KEYS:
             continue
-        strict = key.lower() in _SOURCE_TYPE_DEFAULTS or key.lower() in _COLLECTION_KEYS
-        if strict and not isinstance(value, (dict, list)):
+        if key.lower() not in _RISK_INPUT_COLLECTIONS:
+            if key.lower() in _COLLECTION_KEYS or isinstance(value, (dict, list)):
+                raise RiskInputError(
+                    f"unsupported structured risk input field {key!r}; "
+                    "use a named risk collection or risk_sources"
+                )
+            continue
+        if not isinstance(value, (dict, list)):
             raise RiskInputError(f"{key} must be a risk object or an array of objects")
-        if isinstance(value, (dict, list)):
-            flat.extend(_parse_named_collection(key, value, strict=strict, has_uc1_map=has_uc1_map))
+        flat.extend(_parse_named_collection(key, value, has_uc1_map=has_uc1_map))
 
     return flat
 

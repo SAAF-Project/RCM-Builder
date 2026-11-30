@@ -367,6 +367,14 @@ remains tolerated. Simultaneous collection aliases inside a named group must
 contain identical records; differing aliases fail visibly rather than silently
 discarding the later collection. Identical aliases are processed once.
 
+At the top level, declare risks in `use_cases`, a named UC2–UC5 collection,
+`risks`, `findings` or `risk_sources`. Move a custom risk collection into
+`risk_sources` with an explicit source reference. Generic root `rows`, `items`,
+`records` and other unrecognised objects or arrays stop the CLI, even alongside
+valid risks. `notes` and `metadata` are excluded from risk extraction.
+Schema-tagged dossiers such as a UC3 disposition draft require a separate
+reviewed conversion before they can supply risks. UC6 still uses `--it-matrix`.
+
 All 37 prior tests are retained; 27 additional cases exercise mixed records,
 nested/named collections, metadata compatibility and the real CLI preserving
 previous artifacts. No model, provider or new producer/adapter is introduced.

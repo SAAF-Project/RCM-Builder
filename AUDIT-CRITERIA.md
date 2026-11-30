@@ -123,6 +123,13 @@ remains tolerated. These checks establish supplied-record
 types, not semantic completeness of upstream data or a proven UC6/UC8 transfer.
 No new normative requirement, producer, schema or model capability is introduced.
 
+The same `[code]` evidence now covers the native CLI refusing unsupported top-level
+collections, UC3 disposition drafts and flattened rows. A mixed input containing
+valid risks and unsupported data exits before changing either existing export.
+Declared collections retain their existing trace references. These tests certify
+input shape and refusal behaviour. Review and release of UC3 data remain separate.
+AI assisted this follow-up in preparation for the SAAF symposium on 8 December 2026.
+
 ### UC6 handoff evidence for CO-4 and CO-5
 
 - **RCM-UC6-01 [code]** — For the reviewed draft, accept exactly one binding per
