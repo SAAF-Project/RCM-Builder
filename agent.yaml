@@ -19,7 +19,7 @@ mandate:
     Turn the use-case risk inputs and the IT dependency matrix into a traceable,
     schema-valid Risk and Control Matrix that a human auditor approves before it
     goes to the Audit Work Program agent (UC8).
-  allowed_tools: [read_use_case_inputs, read_it_matrix, validate_schema, write_rcm]
+  allowed_tools: [read_use_case_inputs, read_it_matrix, validate_bound_it_evidence, validate_schema, write_rcm]
   forbidden_actions:
     - action: change_own_config
       rationale: Changes to this mandate, the scoring factors or the schema go through a pull request.
@@ -31,7 +31,7 @@ mandate:
       rationale: Only the auditor approves the RCM; UC8 must work from an approved matrix.
     - action: send_email
       rationale: Communication with process owners goes through the auditor, not the agent.
-  trusted_inputs: [use_case_inputs_uc1_uc5, it_dependency_matrix, rcm_schema, rcm_frameworks_reference]  # anything else is untrusted
+  trusted_inputs: [use_case_inputs_uc1_uc5, it_dependency_matrix, reviewed_uc6_evidence, rcm_schema, rcm_frameworks_reference]  # anything else is untrusted
   max_runtime_minutes: 15
   human_approval_required_for: [approving the RCM before hand-off to UC8, overriding risk appetite or scoring factors]
   evidence_policy: cite_only_given_context   # every risk and control cites a trusted input

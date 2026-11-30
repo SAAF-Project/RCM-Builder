@@ -1,0 +1,129 @@
+from copy import deepcopy
+from pathlib import Path
+import subprocess
+import sys
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+FIXTURES = ROOT / "tests/fixtures"
+SCRIPTS = ROOT / "tools/scripts"
+sys.path.insert(0, str(SCRIPTS))
+
+from rcm_builder import build_draft_rcm, run_pipeline
+from rcm_uc6_matrix import UC6EvidenceError, compile_matrix, read_json, review_scope
+
+INPUT = FIXTURES / "uc6_training_planning.json"
+INVENTORY = FIXTURES / "uc6_training_inventory.json"
+
+
+@pytest.fixture
+def source():
+    data = read_json(INPUT)
+    return data, review_scope(data, build_draft_rcm(data)), read_json(INVENTORY)
+
+
+def cli(script, *args):
+    return subprocess.run(
+        [sys.executable, str(SCRIPTS / script), *map(str, args)],
+        cwd=ROOT, capture_output=True, text=True,
+    )
+
+
+def test_uc6_inventory_reaches_native_stage3(tmp_path):
+    scope = tmp_path / "scope.json"
+    matrix = tmp_path / "it-matrix.json"
+    result = tmp_path / "rcm.json"
+    assert cli("rcm_uc6_matrix.py", INPUT, scope).returncode == 0
+    assert read_json(scope)["draft_sha256"] == read_json(INVENTORY)["draft_sha256"]
+    assert cli("rcm_uc6_matrix.py", INPUT, matrix, "--evidence", INVENTORY).returncode == 0
+    process = cli("rcm_builder.py", "--input", INPUT, "--it-matrix", matrix, "--it-evidence",
+                  INVENTORY, "--out-json", result, "--out-md", tmp_path / "rcm.md")
+    assert process.returncode == 0, process.stderr
+    rcm = read_json(result)
+    assessed = {
+        row["control_id"]: row for risk in rcm["risks"][:2]
+        for row in risk["stage3"]["controls_it_assessment"]
+    }
+    assert set(assessed) == {"CTRL-0001", "CTRL-0002", "CTRL-0003", "CTRL-0004"}
+    assert assessed["CTRL-0001"]["system_name"] == "Practice Ledger"
+    assert assessed["CTRL-0001"]["ipe_validation_level"] == "N/A"
+    assert assessed["CTRL-0002"]["system_name"] == "Practice Reporting"
+    assert assessed["CTRL-0002"]["report_name"] == "Journal exception export"
+    assert assessed["CTRL-0002"]["ipe_validation_level"] == "Weak"
+    assert assessed["CTRL-0002"]["control_reliability"] == "Unreliable"
+    assert assessed["CTRL-0004"]["itgc_dependency_type"] == ["Operations", "Change"]
+
+
+@pytest.mark.parametrize(("collection", "index", "key", "replacement", "expected"), [
+    ("systems", 0, "name", "  ", "invalid evidence"),
+    ("reports", 0, "system_generated", "true", "invalid evidence"),
+    ("reports", 0, "system_id", "missing", "unknown report system"),
+    ("bindings", 0, "system_id", "missing", "unknown system"),
+    ("bindings", 1, "report_id", "missing", "unknown or mismatched report"),
+    ("bindings", 1, "system_id", "LEDGER-TRAIN", "unknown or mismatched report"),
+    ("bindings", 0, "control_id", "CTRL-6666", "control coverage mismatch"),
+    ("bindings", 1, "control_id", "CTRL-0001", "duplicate control_id"),
+    ("bindings", 0, "itgc_dependency_types", ["type"], "invalid evidence"),
+])
+def test_rejects_incomplete_or_inconsistent_evidence(source, collection, index, key, replacement, expected):
+    _, scope, evidence = source
+    evidence[collection][index][key] = replacement
+    with pytest.raises(UC6EvidenceError, match=expected):
+        compile_matrix(scope, evidence)
+
+
+def test_rejects_missing_control_and_required_report(source):
+    _, scope, evidence = source
+    empty = deepcopy(evidence)
+    empty["bindings"].pop()
+    with pytest.raises(UC6EvidenceError, match="missing: CTRL-0004"):
+        compile_matrix(scope, empty)
+    del evidence["bindings"][1]["report_id"]
+    with pytest.raises(UC6EvidenceError, match="invalid evidence"):
+        compile_matrix(scope, evidence)
+
+
+def test_rejects_evidence_for_different_meaning_with_same_control_ids(source):
+    data, scope, evidence = source
+    matrix = compile_matrix(scope, evidence)
+    data["use_cases"][0]["risks"][0]["impact"] = "Different consequence"
+    changed = review_scope(data, build_draft_rcm(data))
+    assert [row["control_id"] for row in changed["it_controls"]] == [
+        row["control_id"] for row in scope["it_controls"]
+    ]
+    with pytest.raises(UC6EvidenceError, match="different RCM draft"):
+        run_pipeline(data, matrix, it_evidence=evidence)
+
+
+def test_rejects_tampered_or_unbound_handoff(source):
+    data, scope, evidence = source
+    matrix = compile_matrix(scope, evidence)
+    with pytest.raises(UC6EvidenceError, match="requires its UC6 evidence"):
+        run_pipeline(data, matrix)
+    with pytest.raises(UC6EvidenceError, match="does not match"):
+        run_pipeline(data, {"it_dependency_matrix": matrix["it_dependency_matrix"]}, it_evidence=evidence)
+    matrix["it_dependency_matrix"][1]["ipe_details"]["reconciliation_exists"] = True
+    with pytest.raises(UC6EvidenceError, match="does not match"):
+        run_pipeline(data, matrix, it_evidence=evidence)
+
+
+def test_cli_does_not_replace_inputs_or_publish_invalid_matrix(source, tmp_path):
+    matrix = tmp_path / "matrix.json"
+    process = cli("rcm_uc6_matrix.py", INPUT, matrix, "--evidence", INVENTORY)
+    assert process.returncode == 0, process.stderr
+    original = matrix.read_bytes()
+    assert cli("rcm_uc6_matrix.py", INPUT, matrix).returncode == 2
+    report = tmp_path / "rcm.md"
+    process = cli("rcm_builder.py", "--input", INPUT, "--it-matrix", matrix,
+                  "--it-evidence", INVENTORY, "--out-json", matrix, "--out-md", report)
+    assert process.returncode == 2
+    assert matrix.read_bytes() == original
+    assert not report.exists()
+    invalid = tmp_path / "broken.json"
+    invalid.write_text('{"systems": [], "systems": []}', encoding="utf-8")
+    output = tmp_path / "not-published.json"
+    process = cli("rcm_uc6_matrix.py", INPUT, output, "--evidence", invalid)
+    assert process.returncode == 2
+    assert "duplicate JSON member" in process.stderr
+    assert not output.exists()

@@ -45,6 +45,7 @@ python tools/scripts/rcm_builder.py \
 |----------|----------|---------|-------------|
 | `--input` | Yes | — | Path to use-case input JSON |
 | `--it-matrix` | Yes | — | Path to IT dependency matrix JSON |
+| `--it-evidence` | For bound UC6 matrices | — | Reviewed evidence inventory used to compute the matrix |
 | `--out-json` | No | `outputs/rcm_output.json` | Output JSON path |
 | `--out-md` | No | `outputs/rcm_output.md` | Output Markdown table path |
 | `--schema` | No | `outputs/schemas/rcm-schema.json` | JSON schema for validation |
@@ -65,6 +66,42 @@ Markdown output written to: outputs/rcm_output.md
 ```
 
 ---
+
+### Build and verify an IT dependency matrix from reviewed evidence
+
+This deterministic UC6 handoff takes structured evidence from an independently
+reviewed system register, report inventory and control walkthrough. The reviewer
+first exports the IT-dependent proposed controls and their draft digest. Supply the
+digest and one evidence-backed binding for each listed control using the
+[UC6 inventory schema](outputs/schemas/uc6-evidence.schema.json).
+
+```bash
+python tools/scripts/rcm_uc6_matrix.py planning.json scope.json
+# Record the reviewed systems, reports, and bindings in it-evidence.json.
+python tools/scripts/rcm_uc6_matrix.py planning.json it-matrix.json --evidence it-evidence.json
+python tools/scripts/rcm_builder.py --input planning.json --it-matrix it-matrix.json \
+  --it-evidence it-evidence.json --out-json rcm.json --out-md rcm.md
+```
+
+Each binding supplies a control ID, primary host system, dependency types and a
+source reference. An IPE binding also identifies a report on that system and
+declares its generation, editability and reconciliation characteristics. For an
+application-only binding, IPE is recorded as N/A. The compiler checks coverage
+and cross-references. The RCM CLI independently recalculates the expected matrix
+from the same evidence and rejects a different planning draft, a modified matrix
+or missing source inventory before producing output. Existing unbound matrices
+remain supported through the legacy invocation above.
+
+Retain the scope, reviewed inventory, produced matrix and RCM results together
+as private engagement evidence. Source references are declarations by the person
+preparing the inventory and require corroboration. This handoff covers one
+primary system and optionally one report per control. Automated discovery,
+silent IPE dependencies, multi-system mappings, ITGC testing and human approval
+remain separate work. The synthetic fixture belongs to the RCM CLI test suite.
+
+AI assisted the documentation and test implementation in preparation for the
+SAAF symposium on 8 December 2026. The underlying UC6 proposal is credited to
+[Frank van Dissel and Lauren Browne](https://github.com/SAAF-Project/SAAF-Project/blob/8d585523ee6bf0c4a307a83b2684271ae78cd192/plans/hackathon-2/frank-van-dissel-uc6-it-dependency-identifier.md).
 
 ## Input File Formats
 

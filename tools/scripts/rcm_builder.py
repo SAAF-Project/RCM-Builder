@@ -1373,6 +1373,7 @@ if str(_SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(_SCRIPTS_DIR))
 
 from rcm_it_validator import apply_it_validation  # noqa: E402
+from rcm_uc6_matrix import read_json, verify_matrix  # noqa: E402
 
 
 def validate_against_schema(rcm: dict, schema_path: Path) -> None:
@@ -1479,8 +1480,9 @@ def to_markdown_table(rcm: dict) -> str:
     return "\n".join(lines)
 
 
-def run_pipeline(input_data: dict, it_matrix: dict) -> dict:
+def run_pipeline(input_data: dict, it_matrix: dict, *, it_evidence: dict | None = None) -> dict:
     draft = build_draft_rcm(input_data)
+    verify_matrix(input_data, draft, it_matrix, it_evidence)
     return apply_it_validation(draft, it_matrix)
 
 
@@ -1488,30 +1490,41 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="RCM Builder Pipeline")
     parser.add_argument("--input", required=True, help="Path to use-case input JSON")
     parser.add_argument("--it-matrix", required=True, help="Path to IT dependency matrix JSON")
+    parser.add_argument("--it-evidence", type=Path, help="Source inventory required for a bound UC6 matrix")
     parser.add_argument("--out-json", default="outputs/rcm_output.json", help="Output JSON path")
     parser.add_argument("--out-md", default="outputs/rcm_output.md", help="Output Markdown path")
     parser.add_argument("--schema", default="outputs/schemas/rcm-schema.json", help="Schema path")
     args = parser.parse_args()
 
-    input_data = json.loads(Path(args.input).read_text())
-    it_matrix = json.loads(Path(args.it_matrix).read_text())
     try:
-        result = run_pipeline(input_data, it_matrix)
+        input_data = read_json(Path(args.input))
+        it_matrix = read_json(Path(args.it_matrix))
+        it_evidence = read_json(args.it_evidence) if args.it_evidence else None
+        result = run_pipeline(input_data, it_matrix, it_evidence=it_evidence)
     except RiskInputError as exc:
         parser.error(f"incomplete risk input: {exc}; no output written")
+    except (ValueError, OSError) as exc:
+        parser.error(f"invalid JSON input or UC6 evidence: {exc}; no output written")
 
     schema_path = Path(args.schema)
+    out_json, out_md = Path(args.out_json), Path(args.out_md)
+    if args.it_evidence:
+        inputs = (Path(args.input), Path(args.it_matrix), args.it_evidence, schema_path)
+        for output, protected in ((out_json, (*inputs, out_md)), (out_md, inputs)):
+            for source in protected:
+                if output.resolve() == source.resolve() or (
+                    output.exists() and source.exists() and output.samefile(source)
+                ):
+                    parser.error("RCM outputs must be distinct and preserve all bound inputs")
     if not schema_path.is_file():
         parser.error(f"schema file not found at '{schema_path}'; no output written")
     validate_against_schema(result, schema_path)
     print("Schema validation: PASSED")
 
-    out_json = Path(args.out_json)
     out_json.parent.mkdir(parents=True, exist_ok=True)
     out_json.write_text(json.dumps(result, indent=2))
     print(f"JSON output written to: {out_json}")
 
-    out_md = Path(args.out_md)
     out_md.parent.mkdir(parents=True, exist_ok=True)
     out_md.write_text(to_markdown_table(result))
     print(f"Markdown output written to: {out_md}")

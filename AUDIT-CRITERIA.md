@@ -122,3 +122,20 @@ identical aliases remain compatible and are processed once. Unrelated metadata
 remains tolerated. These checks establish supplied-record
 types, not semantic completeness of upstream data or a proven UC6/UC8 transfer.
 No new normative requirement, producer, schema or model capability is introduced.
+
+### UC6 handoff evidence for CO-4 and CO-5
+
+- **RCM-UC6-01 [code]** — For the reviewed draft, accept exactly one binding per
+  proposed IT-dependent control, with a known system, declared ITGC dependencies
+  and a compatible report for IPE. Reject incomplete or inconsistent inventories.
+- **RCM-UC6-02 [code]** — Before writing either RCM export in bound mode, use the
+  current stage-2 draft and supplied evidence to recompute and verify the native
+  matrix. Reject source changes even when generated control IDs are reused.
+- **RCM-UC6-03 [code]** — In the native CLI, preserve the supplied system, report
+  and dependency categories. The training fixture yields a weak IPE assessment
+  for an editable and unreconciled export, and N/A for application-only controls.
+
+The tests are deterministic and use synthetic training data. Review of actual
+evidence references, coverage of real systems, and model evaluations remain
+unassessed. AI assisted this follow-up in preparation for the SAAF symposium on
+8 December 2026.
