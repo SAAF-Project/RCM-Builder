@@ -8,7 +8,10 @@ maturity: ready   # existing map classification; not a production-readiness clai
 confirmed: false  # named owner acceptance and runtime evidence remain pending
 category: "Risk & Controls"
 language: Python
-depends_on: []            # consumes UC1-UC6 outputs as files, not as repos on the map
+# File handoff with separate runs. Supply risk JSON and an IT matrix. A bound
+# UC6 matrix also requires its reviewed inventory. After manual auditor approval,
+# transfer authoritative JSON or a UC8 workbook with its same-run JSON.
+depends_on: []
 tags: [RCM, GIAS, UC7, COSO, COBIT, ITGC]
 open_slots: 0
 description: "Builds a Risk and Control Matrix from UC1-UC5 risk inputs: normalise risks, design controls, validate IT dependencies."

@@ -1,6 +1,6 @@
 # RCM Builder
 
-A three-stage Python pipeline that builds a **Risk Control Matrix (RCM)** from structured audit use-case inputs. It consolidates upstream UC2-UC5 risk sources, normalizes and deduplicates risks, designs risk-specific controls, validates IT dependencies, and outputs both JSON and Markdown artifacts ready for downstream audit consumption.
+A three-stage Python pipeline that builds a **Risk Control Matrix (RCM)** from structured audit use-case inputs. It consolidates upstream UC2-UC5 risk sources, normalizes and deduplicates risks, designs risk-specific controls, validates IT dependencies, and writes draft JSON, Markdown and optional Excel for review.
 
 ---
 
@@ -44,8 +44,8 @@ python tools/scripts/rcm_builder.py \
 | Argument | Required | Default | Description |
 |----------|----------|---------|-------------|
 | `--input` | Yes | — | Path to use-case input JSON |
-| `--it-matrix` | Yes | — | Path to IT dependency matrix JSON |
-| `--it-evidence` | For bound UC6 matrices | — | Reviewed evidence inventory used to compute the matrix |
+| `--it-matrix` | Yes | — | Path to legacy unbound IT matrix JSON or a bound UC6 matrix |
+| `--it-evidence` | For bound UC6 matrices only | — | Reviewed evidence inventory used to compute the bound matrix |
 | `--out-json` | No | `outputs/rcm_output.json` | Output JSON path |
 | `--out-md` | No | `outputs/rcm_output.md` | Output Markdown table path |
 | `--out-xlsx` | No | — | Also write a native Excel workbook |
@@ -89,8 +89,7 @@ python tools/scripts/rcm_builder.py \
   structured fields are written as JSON text to preserve their values and order.
 - **`uc8`** produces a single `RCM` sheet with the fields the UC8 Office reader
   can verify. Run the same command with `--xlsx-layout uc8` and an appropriate
-  `--out-xlsx` path. Pass this workbook to UC8 as `--rcm` and the JSON from the
-  same run as `--rcm-context`. The workbook uses semicolon-delimited references.
+  `--out-xlsx` path. The workbook uses semicolon-delimited references.
   If a reference is blank, padded or itself contains a semicolon, use the JSON
   for UC8 and the review workbook for Excel.
 
@@ -113,6 +112,37 @@ and [The Control Freaks](https://github.com/SAAF-Project/SAAF-Project/blob/05e40
 (Ilona Hofland, Imane Akhyar, Peter Jongen, Guus Focken, Bart Loow, Joey Wild and
 Mourad Fakirou). AI assisted this implementation in preparation for the SAAF
 symposium on 8 December 2026.
+
+### File handoff to UC8
+
+Supply structured risk records in `--input` JSON, such as `use_cases[].risks`
+or the named UC2–UC5 collections. The UC1 `processes` map is optional. See the
+[declared input contract](#declared-input-completeness-and-recovery).
+Always supply `--it-matrix`. For a bound UC6 matrix, also supply its reviewed
+inventory as `--it-evidence` so the builder can verify the matrix against the
+current draft. Omit `--it-evidence` for a legacy unbound matrix. The upstream
+inputs and downstream exports are exchanged as files between separate runs.
+
+A human auditor reviews and approves the exact RCM before transfer. This is a
+manual step recorded in the mandate, outside CLI enforcement. Hand the approved
+JSON to UC8 as `--rcm`. For the Excel route, export a candidate workbook with
+`--out-xlsx` and `--xlsx-layout uc8` and hand the approved workbook to UC8 as
+`--rcm` with the authoritative JSON from the same run as `--rcm-context`.
+Keep both approved files unchanged. UC8 checks the risk/control occurrences and
+supported fields against the companion JSON, uses its source references and adds
+the physical worksheet row. It records the SHA-256 of each input file as
+`rcm_sha256` and, for the companion, `rcm_context_sha256`.
+
+The paired Excel and JSON handoff was verified with synthetic inputs on RCM
+`c78d273` and UC8 `7457609`. The replay checked matching rows, source references
+and hashes with mocked UC8 provider transport. Desktop Excel and external audit
+platform import remain untested. CAAT suitability, data mapping and approval to
+execute require separate review.
+[RCM draft PR #9](https://github.com/SAAF-Project/RCM-Builder/pull/9) and
+[UC8 draft PR #13](https://github.com/SAAF-Project/Audit-Work-Program-Agent-UC-8-/pull/13)
+
+AI assisted this documentation in preparation for the SAAF symposium on
+8 December 2026.
 
 ---
 
@@ -331,7 +361,8 @@ The file `prompts/audit-use-cases/rcm-builder-agent.md` contains a system prompt
 - Mandatory control classification (Execution Type, Nature, Significance)
 - IT dependency flagging for Stage 3 validation
 
-The pipeline's JSON output is designed for downstream ingestion by an **Audit Work Program Agent** (Use Case 8).
+See [File handoff to UC8](#file-handoff-to-uc8) for the approved inputs to the
+Audit Work Program Agent.
 
 ---
 
