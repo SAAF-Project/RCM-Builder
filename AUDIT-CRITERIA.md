@@ -150,3 +150,20 @@ The tests are deterministic and use synthetic training data. Review of actual
 evidence references, coverage of real systems, and model evaluations remain
 unassessed. AI assisted this follow-up in preparation for the SAAF symposium on
 8 December 2026.
+
+### Excel export evidence for CO-2 and CO-5
+
+| Acceptance criterion | Verified? | Evidence |
+|---|---|---|
+| **RCM-XLSX-01 [code]** — The review workbook carries each canonical risk/control occurrence in order, preserves both IDs and the control's canonical JSON pointer, and displays the linked IDs, explicitly supplied UC1 display codes, control, assessment, source references and context. | Local synthetic pass | `test_native_cli_exports_exact_bound_review_and_uc8_rows` reads all workbook data independently from the OOXML. The full bound Planning and UC6 fixture has four risks and six occurrences. `test_explicit_codes_and_formula_like_source_text_are_literal` covers optional codes and text typing. |
+| **RCM-XLSX-02 [code]** — The UC8 profile supplies the single visible `RCM` sheet in the existing Office input shape. The complete review profile has `RCM review` and `Context` and supports sources that the Office input cannot preserve. Both profiles preserve canonical JSON and Markdown. | Local synthetic pass | `test_native_cli_exports_exact_bound_review_and_uc8_rows` compares the Office fields, sheet structure, exact JSON facts and Markdown bytes. `test_review_preserves_source_refs_uc8_cannot_represent` checks source fidelity and refusal. |
+| **RCM-XLSX-03 [code]** — The CLI rejects aliased outputs, invalid source binding and unrepresentable spreadsheet text before publication. Spreadsheet cells contain values without executable formulas or external links. Recoverable publication failures restore already replaced artifacts. | Local synthetic pass | `tests/test_rcm_workbook.py` checks packages, alias and source refusals, text limits and injected publication failure with a mix of existing and new destinations. |
+
+These are local synthetic code checks. Actual engagement evidence, Excel
+desktop acceptance, system-specific imports and reviewer sign-off require
+separate evidence. The RCM remains a draft for human review.
+
+The original UC7 plans are credited to Frank van Dissel, Lauren Browne and
+The Control Freaks. The [README](README.md#export-an-excel-review-matrix-or-uc8-table)
+links to the plans and names their contributors. AI assisted this follow-up in
+preparation for the SAAF symposium on 8 December 2026.

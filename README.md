@@ -48,6 +48,8 @@ python tools/scripts/rcm_builder.py \
 | `--it-evidence` | For bound UC6 matrices | — | Reviewed evidence inventory used to compute the matrix |
 | `--out-json` | No | `outputs/rcm_output.json` | Output JSON path |
 | `--out-md` | No | `outputs/rcm_output.md` | Output Markdown table path |
+| `--out-xlsx` | No | — | Also write a native Excel workbook |
+| `--xlsx-layout` | No | `review` | Choose `review` or `uc8` when exporting Excel |
 | `--schema` | No | `outputs/schemas/rcm-schema.json` | JSON schema for validation |
 
 ### Try it with the sample fixtures
@@ -64,6 +66,53 @@ Schema validation: PASSED
 JSON output written to: outputs/rcm_output.json
 Markdown output written to: outputs/rcm_output.md
 ```
+
+### Export an Excel review matrix or UC8 table
+
+Install the optional workbook dependency with the reviewed pins used for the UC8
+Office reader.
+
+```bash
+python -m pip install --require-hashes -r requirements-workbook.txt
+python tools/scripts/rcm_builder.py \
+  --input tests/fixtures/sample_input.json \
+  --it-matrix tests/fixtures/sample_it_matrix.json \
+  --out-json rcm.json --out-md rcm.md --out-xlsx rcm-review.xlsx
+```
+
+- **`review`** opens a filterable `RCM review` sheet with one row per control
+  occurrence in canonical order. The leading columns show the existing risk and
+  control IDs, their descriptions, and the control's JSON pointer. The remaining
+  groups cover the linked process and objective, risk sources, 5W+H control
+  design, scoring, IT assessment and UC6 follow-up. `Context` shows engagement
+  details, quality checks, warnings and bound UC6 digests. Source lists and
+  structured fields are written as JSON text to preserve their values and order.
+- **`uc8`** produces a single `RCM` sheet with the fields the UC8 Office reader
+  can verify. Run the same command with `--xlsx-layout uc8` and an appropriate
+  `--out-xlsx` path. Pass this workbook to UC8 as `--rcm` and the JSON from the
+  same run as `--rcm-context`. The workbook uses semicolon-delimited references.
+  If a reference is blank, padded or itself contains a semicolon, use the JSON
+  for UC8 and the review workbook for Excel.
+
+The review layout displays optional `process_code` and `sub_process_code` supplied
+as text on the matching UC1 `processes` and `sub_processes` records. Omitted codes
+are blank. Process, sub-process, risk, control and objective IDs keep their
+canonical values. The RCM JSON continues as the authoritative record.
+
+Excel exports contain data-only cells. Text that would be truncated or altered
+in a spreadsheet causes export rejection before publication. The CLI validates
+the RCM, builds all three exports, and stages each before replacing files. It
+rolls back earlier replacements on a recoverable publication failure. Use a
+single writer per set of output paths. The three separate replacements can be
+observed during publication and a process or machine interruption may require
+recovery from the staging directories.
+
+The original UC7 plans are credited to
+[Frank van Dissel and Lauren Browne](https://github.com/SAAF-Project/SAAF-Project/blob/05e406e1a129185af84dcb74f665944d66bcfe4b/plans/hackathon-2/frank-van-dissel-uc7-rcm-builder.md)
+and [The Control Freaks](https://github.com/SAAF-Project/SAAF-Project/blob/05e406e1a129185af84dcb74f665944d66bcfe4b/plans/hackathon-2/the-control-freaks-uc7-rcm-builder.md)
+(Ilona Hofland, Imane Akhyar, Peter Jongen, Guus Focken, Bart Loow, Joey Wild and
+Mourad Fakirou). AI assisted this implementation in preparation for the SAAF
+symposium on 8 December 2026.
 
 ---
 

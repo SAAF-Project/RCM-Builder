@@ -11,8 +11,11 @@ import argparse
 import json
 import re
 import sys
+from contextlib import ExitStack
 from datetime import datetime, timezone
 from pathlib import Path
+from shutil import copy2, rmtree
+from tempfile import mkdtemp
 from typing import Any
 
 from rapidfuzz import fuzz
@@ -1517,6 +1520,71 @@ def run_pipeline(input_data: dict, it_matrix: dict, *, it_evidence: dict | None 
     return result
 
 
+def _validate_workbook_paths(outputs: tuple[Path, ...], sources: tuple[Path, ...]) -> tuple[Path, ...]:
+    if outputs[-1].suffix.casefold() != ".xlsx":
+        raise ValueError("--out-xlsx requires an .xlsx filename")
+    resolved = tuple(path.resolve() for path in outputs)
+    if any(path.exists() and not path.is_file() for path in resolved):
+        raise ValueError("RCM output paths must be regular files")
+    for index, output in enumerate(resolved):
+        for protected in (*sources, *resolved[index + 1:]):
+            protected = protected.resolve()
+            if output == protected or (output.exists() and protected.exists() and output.samefile(protected)):
+                raise ValueError("RCM outputs must be distinct and preserve all inputs")
+            if output in protected.parents or protected in output.parents:
+                raise ValueError("an RCM output cannot contain another output or input")
+    return resolved
+
+
+def _write_workbook_outputs(paths: tuple[Path, ...], payloads: tuple[bytes, ...]) -> None:
+    # Stage every payload and its rollback copy on that destination's filesystem.
+    retained = set()
+
+    def remove_stage(folder):
+        if folder not in retained:
+            rmtree(folder, ignore_errors=True)
+
+    with ExitStack() as pending:
+        staged = []
+        for path, payload in zip(paths, payloads, strict=True):
+            path.parent.mkdir(parents=True, exist_ok=True)
+            folder = Path(mkdtemp(prefix=".rcm-export-", dir=path.parent))
+            pending.callback(remove_stage, folder)
+            temporary = folder / "export"
+            with temporary.open("xb") as file:
+                temporary.chmod(0o600)
+                file.write(payload)
+            backup = folder / "previous" if path.exists() else None
+            if backup is not None:
+                copy2(path, backup)
+            staged.append((temporary, path, backup))
+
+        published = []
+        try:
+            for temporary, path, backup in staged:
+                # This also detects a new destination made visible through another
+                # spelling on a case-insensitive filesystem.
+                if backup is None and path.exists():
+                    raise OSError(f"RCM output appeared during publication: {path}")
+                temporary.replace(path)
+                published.append((path, backup))
+        except OSError as write_error:
+            failed = []
+            for path, backup in reversed(published):
+                try:
+                    if backup is None:
+                        path.unlink()
+                    else:
+                        backup.replace(path)
+                except OSError as rollback_error:
+                    if backup is not None:
+                        retained.add(backup.parent)
+                    failed.append(f"{path}: {rollback_error}" + (f" (previous file: {backup})" if backup else ""))
+            if failed:
+                raise OSError(f"{write_error}; rollback needs attention at {'; '.join(failed)}") from write_error
+            raise OSError(f"{write_error}; previous outputs restored") from write_error
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="RCM Builder Pipeline")
     parser.add_argument("--input", required=True, help="Path to use-case input JSON")
@@ -1524,8 +1592,12 @@ def main() -> None:
     parser.add_argument("--it-evidence", type=Path, help="Source inventory required for a bound UC6 matrix")
     parser.add_argument("--out-json", default="outputs/rcm_output.json", help="Output JSON path")
     parser.add_argument("--out-md", default="outputs/rcm_output.md", help="Output Markdown path")
+    parser.add_argument("--out-xlsx", type=Path, help="Optional native Excel workbook path")
+    parser.add_argument("--xlsx-layout", choices=("review", "uc8"), help="Excel layout (default: review)")
     parser.add_argument("--schema", default="outputs/schemas/rcm-schema.json", help="Schema path")
     args = parser.parse_args()
+    if args.xlsx_layout and args.out_xlsx is None:
+        parser.error("--xlsx-layout requires --out-xlsx; no output written")
 
     try:
         input_data = read_json(Path(args.input))
@@ -1539,6 +1611,43 @@ def main() -> None:
 
     schema_path = Path(args.schema)
     out_json, out_md = Path(args.out_json), Path(args.out_md)
+    if args.out_xlsx is not None:
+        from jsonschema.exceptions import ValidationError
+
+        if not schema_path.is_file():
+            parser.error(f"schema file not found at '{schema_path}'; no output written")
+
+        try:
+            from rcm_workbook import build_workbook
+        except ModuleNotFoundError as exc:
+            if exc.name in {"openpyxl", "et_xmlfile"}:
+                parser.error("install requirements-workbook.txt for --out-xlsx; no output written")
+            raise
+
+        inputs = (Path(args.input), Path(args.it_matrix), schema_path)
+        if args.it_evidence:
+            inputs = (*inputs, args.it_evidence)
+        outputs = (out_json, out_md, args.out_xlsx)
+        try:
+            paths = _validate_workbook_paths(outputs, inputs)
+            validate_against_schema(result, schema_path)
+            workbook = build_workbook(result, args.xlsx_layout or "review", input_data)
+            _write_workbook_outputs(paths, (
+                json.dumps(result, indent=2).encode("utf-8"),
+                to_markdown_table(result).encode("utf-8"),
+                workbook,
+            ))
+        except ValidationError:
+            parser.error("RCM output failed schema validation; no output written")
+        except (ValueError, RuntimeError) as exc:
+            parser.error(f"invalid RCM workbook export: {exc}; no output written")
+        except OSError as exc:
+            parser.error(f"could not write RCM exports: {exc}")
+        print("Schema validation: PASSED")
+        for label, path in zip(("JSON", "Markdown", "Excel"), outputs, strict=True):
+            print(f"{label} output written to: {path}")
+        return
+
     if args.it_evidence:
         inputs = (Path(args.input), Path(args.it_matrix), args.it_evidence, schema_path)
         for output, protected in ((out_json, (*inputs, out_md)), (out_md, inputs)):

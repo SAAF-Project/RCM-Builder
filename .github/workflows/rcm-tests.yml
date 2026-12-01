@@ -25,5 +25,7 @@ jobs:
           python-version: ${{ matrix.python }}
       - name: Install reviewed test dependency versions
         run: python -m pip install -r requirements.txt -c constraints-ci.txt
+      - name: Install pinned workbook dependencies
+        run: python -m pip install --require-hashes -r requirements-workbook.txt
       - name: Run offline suite and synthetic CLI regressions
         run: python -m pytest tests/ -v
