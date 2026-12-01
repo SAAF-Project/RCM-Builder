@@ -1520,9 +1520,7 @@ def run_pipeline(input_data: dict, it_matrix: dict, *, it_evidence: dict | None 
     return result
 
 
-def _validate_workbook_paths(outputs: tuple[Path, ...], sources: tuple[Path, ...]) -> tuple[Path, ...]:
-    if outputs[-1].suffix.casefold() != ".xlsx":
-        raise ValueError("--out-xlsx requires an .xlsx filename")
+def _validate_export_paths(outputs: tuple[Path, ...], sources: tuple[Path, ...]) -> tuple[Path, ...]:
     resolved = tuple(path.resolve() for path in outputs)
     if any(path.exists() and not path.is_file() for path in resolved):
         raise ValueError("RCM output paths must be regular files")
@@ -1536,7 +1534,7 @@ def _validate_workbook_paths(outputs: tuple[Path, ...], sources: tuple[Path, ...
     return resolved
 
 
-def _write_workbook_outputs(paths: tuple[Path, ...], payloads: tuple[bytes, ...]) -> None:
+def _write_exports(paths: tuple[Path, ...], payloads: tuple[bytes, ...]) -> None:
     # Stage every payload and its rollback copy on that destination's filesystem.
     retained = set()
 
@@ -1586,6 +1584,8 @@ def _write_workbook_outputs(paths: tuple[Path, ...], payloads: tuple[bytes, ...]
 
 
 def main() -> None:
+    from jsonschema.exceptions import ValidationError
+
     parser = argparse.ArgumentParser(description="RCM Builder Pipeline")
     parser.add_argument("--input", required=True, help="Path to use-case input JSON")
     parser.add_argument("--it-matrix", required=True, help="Path to IT dependency matrix JSON")
@@ -1610,64 +1610,44 @@ def main() -> None:
         parser.error(f"invalid JSON input or UC6 evidence: {exc}; no output written")
 
     schema_path = Path(args.schema)
-    out_json, out_md = Path(args.out_json), Path(args.out_md)
-    if args.out_xlsx is not None:
-        from jsonschema.exceptions import ValidationError
-
-        if not schema_path.is_file():
-            parser.error(f"schema file not found at '{schema_path}'; no output written")
-
-        try:
-            from rcm_workbook import build_workbook
-        except ModuleNotFoundError as exc:
-            if exc.name in {"openpyxl", "et_xmlfile"}:
-                parser.error("install requirements-workbook.txt for --out-xlsx; no output written")
-            raise
-
-        inputs = (Path(args.input), Path(args.it_matrix), schema_path)
-        if args.it_evidence:
-            inputs = (*inputs, args.it_evidence)
-        outputs = (out_json, out_md, args.out_xlsx)
-        try:
-            paths = _validate_workbook_paths(outputs, inputs)
-            validate_against_schema(result, schema_path)
-            workbook = build_workbook(result, args.xlsx_layout or "review", input_data)
-            _write_workbook_outputs(paths, (
-                json.dumps(result, indent=2).encode("utf-8"),
-                to_markdown_table(result).encode("utf-8"),
-                workbook,
-            ))
-        except ValidationError:
-            parser.error("RCM output failed schema validation; no output written")
-        except (ValueError, RuntimeError) as exc:
-            parser.error(f"invalid RCM workbook export: {exc}; no output written")
-        except OSError as exc:
-            parser.error(f"could not write RCM exports: {exc}")
-        print("Schema validation: PASSED")
-        for label, path in zip(("JSON", "Markdown", "Excel"), outputs, strict=True):
-            print(f"{label} output written to: {path}")
-        return
-
-    if args.it_evidence:
-        inputs = (Path(args.input), Path(args.it_matrix), args.it_evidence, schema_path)
-        for output, protected in ((out_json, (*inputs, out_md)), (out_md, inputs)):
-            for source in protected:
-                if output.resolve() == source.resolve() or (
-                    output.exists() and source.exists() and output.samefile(source)
-                ):
-                    parser.error("RCM outputs must be distinct and preserve all bound inputs")
     if not schema_path.is_file():
         parser.error(f"schema file not found at '{schema_path}'; no output written")
-    validate_against_schema(result, schema_path)
+
+    inputs = (Path(args.input), Path(args.it_matrix), schema_path)
+    if args.it_evidence is not None:
+        inputs = (*inputs, args.it_evidence)
+    outputs = {"JSON": Path(args.out_json), "Markdown": Path(args.out_md)}
+    if args.out_xlsx is not None:
+        if args.out_xlsx.suffix.casefold() != ".xlsx":
+            parser.error("--out-xlsx requires an .xlsx filename; no output written")
+        outputs["Excel"] = args.out_xlsx
+
+    try:
+        paths = _validate_export_paths(tuple(outputs.values()), inputs)
+        validate_against_schema(result, schema_path)
+        payloads = (
+            json.dumps(result, indent=2).encode("utf-8"),
+            to_markdown_table(result).encode("utf-8"),
+        )
+        if args.out_xlsx is not None:
+            try:
+                from rcm_workbook import build_workbook
+            except ModuleNotFoundError as exc:
+                if exc.name in {"openpyxl", "et_xmlfile"}:
+                    parser.error("install requirements-workbook.txt for --out-xlsx; no output written")
+                raise
+            payloads = (*payloads, build_workbook(result, args.xlsx_layout or "review", input_data))
+        _write_exports(paths, payloads)
+    except ValidationError:
+        parser.error("RCM output failed schema validation; no output written")
+    except (ValueError, RuntimeError) as exc:
+        parser.error(f"invalid RCM export: {exc}; no output written")
+    except OSError as exc:
+        parser.error(f"could not write RCM exports: {exc}")
+
     print("Schema validation: PASSED")
-
-    out_json.parent.mkdir(parents=True, exist_ok=True)
-    out_json.write_text(json.dumps(result, indent=2))
-    print(f"JSON output written to: {out_json}")
-
-    out_md.parent.mkdir(parents=True, exist_ok=True)
-    out_md.write_text(to_markdown_table(result))
-    print(f"Markdown output written to: {out_md}")
+    for label, path in outputs.items():
+        print(f"{label} output written to: {path}")
 
 
 if __name__ == "__main__":

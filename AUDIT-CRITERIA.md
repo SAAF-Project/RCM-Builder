@@ -167,3 +167,12 @@ The original UC7 plans are credited to Frank van Dissel, Lauren Browne and
 The Control Freaks. The [README](README.md#export-an-excel-review-matrix-or-uc8-table)
 links to the plans and names their contributors. AI assisted this follow-up in
 preparation for the SAAF symposium on 8 December 2026.
+
+### JSON and Markdown export evidence for CO-2 and CO-5
+
+| Acceptance criterion | Verified? | Evidence |
+|---|---|---|
+| **RCM-EXPORT-01 [code]** — The CLI stages both standard exports before replacing either file. A blocked destination leaves prior files in place. On a recoverable publication I/O error, the CLI restores earlier replacements or removes newly published files. | Local synthetic pass | `test_paired_cli_rejects_directory_destination` exercises the CLI with an occupied Markdown destination. `test_paired_cli_rolls_back_second_publication_failure` injects an I/O failure during the second replacement. Both exercise an existing and a new JSON destination. |
+| **RCM-EXPORT-02 [code]** — The JSON and Markdown CLI works without the workbook dependency and accepts previously produced bound UC6 v1 matrices with matching evidence. | Local synthetic pass | `test_paired_cli_writes_both_formats_without_workbook_dependency` checks the serialized formats. `test_previous_bound_matrix_is_verified_and_enriched_from_its_source` checks both exports with `--it-evidence`. |
+
+AI assisted this follow-up in preparation for the SAAF symposium on 8 December 2026.

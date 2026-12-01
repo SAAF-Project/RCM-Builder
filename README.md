@@ -52,6 +52,14 @@ python tools/scripts/rcm_builder.py \
 | `--xlsx-layout` | No | `review` | Choose `review` or `uc8` when exporting Excel |
 | `--schema` | No | `outputs/schemas/rcm-schema.json` | JSON schema for validation |
 
+The CLI validates the RCM and stages every requested file before replacing output
+files. Output paths must be distinct and preserve the input files. On POSIX, the
+published files have owner-only read and write permissions (`0600`). On a caught
+I/O error during publication, the CLI attempts to restore earlier replacements
+or remove newly published files. Use a single writer per set of output paths.
+Readers can observe the separate replacements during publication. A process or
+machine interruption may require recovery from the staging directories.
+
 ### Try it with the sample fixtures
 
 ```bash
@@ -99,12 +107,7 @@ are blank. Process, sub-process, risk, control and objective IDs keep their
 canonical values. The RCM JSON continues as the authoritative record.
 
 Excel exports contain data-only cells. Text that would be truncated or altered
-in a spreadsheet causes export rejection before publication. The CLI validates
-the RCM, builds all three exports, and stages each before replacing files. It
-rolls back earlier replacements on a recoverable publication failure. Use a
-single writer per set of output paths. The three separate replacements can be
-observed during publication and a process or machine interruption may require
-recovery from the staging directories.
+in a spreadsheet causes export rejection before publication.
 
 The original UC7 plans are credited to
 [Frank van Dissel and Lauren Browne](https://github.com/SAAF-Project/SAAF-Project/blob/05e406e1a129185af84dcb74f665944d66bcfe4b/plans/hackathon-2/frank-van-dissel-uc7-rcm-builder.md)

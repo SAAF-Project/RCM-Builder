@@ -1,4 +1,5 @@
 from copy import deepcopy
+import json
 from pathlib import Path
 import subprocess
 import sys
@@ -163,7 +164,7 @@ def test_legacy_matrix_allows_unrelated_contract_metadata(source):
 
 
 
-def test_previous_bound_matrix_is_verified_and_enriched_from_its_source(source):
+def test_previous_bound_matrix_is_verified_and_enriched_from_its_source(source, tmp_path):
     data, scope, evidence = source
     current = compile_matrix(scope, evidence)
     previous = deepcopy(current)
@@ -174,6 +175,17 @@ def test_previous_bound_matrix_is_verified_and_enriched_from_its_source(source):
     upgraded_result = run_pipeline(data, previous, it_evidence=evidence)
     assert upgraded_result["risks"] == current_result["risks"]
     assert upgraded_result["uc6_evidence_binding"] == current_result["uc6_evidence_binding"]
+    matrix_path = tmp_path / "v1-matrix.json"
+    matrix_path.write_text(json.dumps(previous), encoding="utf-8")
+    report_json, report_md = tmp_path / "rcm.json", tmp_path / "rcm.md"
+    process = cli("rcm_builder.py", "--input", INPUT, "--it-matrix", matrix_path,
+                  "--it-evidence", INVENTORY, "--out-json", report_json, "--out-md", report_md)
+    assert process.returncode == 0, process.stderr
+    result = read_json(report_json)
+    assert result["risks"] == current_result["risks"]
+    assert result["uc6_evidence_binding"] == current_result["uc6_evidence_binding"]
+    assert "training-report-catalog#5" in report_md.read_text(encoding="utf-8")
+
     previous["it_dependency_matrix"][1]["ipe_details"]["editable_after_export"] = False
     with pytest.raises(UC6EvidenceError, match="does not match"):
         run_pipeline(data, previous, it_evidence=evidence)

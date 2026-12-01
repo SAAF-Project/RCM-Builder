@@ -18,7 +18,7 @@ SCRIPTS = ROOT / "tools/scripts"
 FIXTURES = ROOT / "tests/fixtures"
 SCHEMA = ROOT / "outputs/schemas/rcm-schema.json"
 sys.path.insert(0, str(SCRIPTS))
-from rcm_builder import _write_workbook_outputs  # noqa: E402
+from rcm_builder import _write_exports  # noqa: E402
 
 NS = {"s": "http://schemas.openxmlformats.org/spreadsheetml/2006/main"}
 UC8_HEADERS = (
@@ -343,7 +343,7 @@ def test_second_replace_failure_restores_prior_generation(tmp_path, monkeypatch,
 
     monkeypatch.setattr(Path, "replace", replace)
     with pytest.raises(OSError, match="previous outputs restored"):
-        _write_workbook_outputs(outputs, (b"new JSON", b"new Markdown", b"new workbook"))
+        _write_exports(outputs, (b"new JSON", b"new Markdown", b"new workbook"))
 
     for path, existing in zip(outputs, baselines, strict=True):
         assert path.exists() == existing
@@ -360,5 +360,5 @@ def test_case_alias_between_new_outputs_rolls_back_on_case_insensitive_filesyste
     probe.unlink()
     paths = (tmp_path / "rcm.json", tmp_path / "RCM.xlsx", tmp_path / "rcm.xlsx")
     with pytest.raises(OSError, match="previous outputs restored"):
-        _write_workbook_outputs(paths, (b"new JSON", b"new Markdown", b"new workbook"))
+        _write_exports(paths, (b"new JSON", b"new Markdown", b"new workbook"))
     assert not any(path.exists() for path in paths)
