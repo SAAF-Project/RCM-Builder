@@ -92,6 +92,11 @@ def _describe_itgc_control(dep_types: list[str], system_name: str, report_name: 
 
 
 def _build_new_risk_description(assessment: dict) -> str:
+    if assessment["control_reliability"] == "Not Assessed" and assessment.get("system_name"):
+        return (
+            f"UC6 mapped an IT dependency over '{assessment['system_name']}' "
+            "whose supporting ITGC effectiveness has not been tested."
+        )
     if assessment["control_reliability"] == "Not Assessed":
         return (
             "UC6 identified an unassessed IT dependency: the underlying system or report "
@@ -155,13 +160,17 @@ def _build_uc6_risk(
     new_risk_id: str,
     control_id: str,
     new_risk_description: str,
-    source_reference: str,
+    source_references: list[str],
+    *,
+    mapping_only: bool,
 ) -> dict:
     stage1 = template_risk["stage1"]
     control = _draft_uc6_control(control_id, new_risk_description)
     inherent_score = 12
-    preliminary_residual = round(inherent_score * (1 - _DESIGN_REDUCTION[control["control_design_effectiveness"]]), 2)
-    final_residual = round(inherent_score * (1 - _RELIABILITY_REDUCTION["Partially Reliable"]), 2)
+    reliability = "Not Assessed" if mapping_only else "Partially Reliable"
+    design_reduction = 0.0 if mapping_only else _DESIGN_REDUCTION[control["control_design_effectiveness"]]
+    preliminary_residual = round(inherent_score * (1 - design_reduction), 2)
+    final_residual = round(inherent_score * (1 - _RELIABILITY_REDUCTION[reliability]), 2)
     return {
         "risk_id": new_risk_id,
         "stage1": {
@@ -182,7 +191,7 @@ def _build_uc6_risk(
             "risk_category": "IT",
             "source_use_cases": list(dict.fromkeys(stage1.get("source_use_cases", []) + ["UC6"])),
             "risk_sources": list(dict.fromkeys(stage1.get("risk_sources", []) + ["UC6 IT Validation"])),
-            "source_references": list(dict.fromkeys(stage1.get("source_references", []) + [source_reference])),
+            "source_references": list(dict.fromkeys(stage1.get("source_references", []) + source_references)),
             "gias_compliance": {
                 "standard_13_2": True,
                 "standard_13_6": True,
@@ -211,9 +220,11 @@ def _build_uc6_risk(
                     "report_name": "",
                     "itgc_dependency_type": [],
                     "ipe_validation_level": "N/A",
-                    "control_reliability": "Partially Reliable",
-                    "reliability_downgraded": False,
-                    "downgrade_reason": "",
+                    "control_reliability": reliability,
+                    "reliability_downgraded": mapping_only,
+                    "downgrade_reason": (
+                        "The proposed ITGC validation review has not been performed." if mapping_only else ""
+                    ),
                     "additional_itgc_control_required": False,
                     "itgc_control_description": "",
                 }
@@ -228,7 +239,7 @@ def _build_uc6_risk(
     }
 
 
-def apply_it_validation(draft_rcm: dict, it_matrix: dict) -> dict:
+def apply_it_validation(draft_rcm: dict, it_matrix: dict, *, mapping_only: bool = False) -> dict:
     matrix_lookup = {
         entry["control_id"]: entry
         for entry in it_matrix.get("it_dependency_matrix", [])
@@ -256,14 +267,14 @@ def apply_it_validation(draft_rcm: dict, it_matrix: dict) -> dict:
         best_reduction = 0.0
         uc6_issue_descriptions: list[str] = []
         generated_uc6_risk_ids: list[str] = []
-        primary_issue_reference = ""
+        uc6_issue_sources: list[str] = []
 
         for control in controls:
             control_id = control["control_id"]
+            matrix_entry = matrix_lookup.get(control_id)
             if not control.get("it_dependent", False):
                 assessment = _non_it_assessment(control)
             else:
-                matrix_entry = matrix_lookup.get(control_id)
                 if matrix_entry is None:
                     assessment = {
                         "control_id": control_id,
@@ -284,6 +295,14 @@ def apply_it_validation(draft_rcm: dict, it_matrix: dict) -> dict:
                         dep_info["ipe_validation_level"],
                         return_downgrade=True,
                     )
+                    reason = (
+                        f"IPE validation level is '{dep_info['ipe_validation_level']}'; reliability downgraded."
+                        if downgraded else ""
+                    )
+                    if mapping_only and reliability in ("Reliable", "Partially Reliable"):
+                        reliability = "Not Assessed"
+                        reason = "UC6 records the dependency; ITGC effectiveness remains untested."
+                        downgraded = True
                     additional_itgc_control_required = (
                         reliability != "Reliable" or dep_info["ipe_validation_level"] in ("Weak", "None")
                     )
@@ -295,10 +314,7 @@ def apply_it_validation(draft_rcm: dict, it_matrix: dict) -> dict:
                         "ipe_validation_level": dep_info["ipe_validation_level"],
                         "control_reliability": reliability,
                         "reliability_downgraded": downgraded,
-                        "downgrade_reason": (
-                            f"IPE validation level is '{dep_info['ipe_validation_level']}'; reliability downgraded."
-                            if downgraded else ""
-                        ),
+                        "downgrade_reason": reason,
                         "additional_itgc_control_required": additional_itgc_control_required,
                         "itgc_control_description": (
                             _describe_itgc_control(
@@ -311,7 +327,10 @@ def apply_it_validation(draft_rcm: dict, it_matrix: dict) -> dict:
                     }
 
             it_assessments.append(assessment)
-            best_reduction = max(best_reduction, _RELIABILITY_REDUCTION.get(assessment["control_reliability"], 0.0))
+            if not (mapping_only and control.get("it_dependent", False)):
+                best_reduction = max(
+                    best_reduction, _RELIABILITY_REDUCTION.get(assessment["control_reliability"], 0.0),
+                )
 
             if not risk.get("stage1", {}).get("uc6_generated") and (
                 assessment["control_reliability"] in ("Unreliable", "Not Assessed")
@@ -319,8 +338,12 @@ def apply_it_validation(draft_rcm: dict, it_matrix: dict) -> dict:
             ):
                 new_risk_description = _build_new_risk_description(assessment)
                 uc6_issue_descriptions.append(new_risk_description)
-                if not primary_issue_reference:
-                    primary_issue_reference = assessment.get("report_name") or assessment.get("system_name") or control_id
+                if mapping_only and matrix_entry is not None:
+                    uc6_issue_sources.extend(matrix_entry["source_references"])
+                elif not uc6_issue_sources:
+                    uc6_issue_sources.append(
+                        assessment.get("report_name") or assessment.get("system_name") or control_id
+                    )
 
         if uc6_issue_descriptions and not risk.get("stage1", {}).get("uc6_generated"):
             new_risk_id = f"RISK-{next_risk_index:04d}"
@@ -334,7 +357,8 @@ def apply_it_validation(draft_rcm: dict, it_matrix: dict) -> dict:
                     new_risk_id,
                     new_control_id,
                     "; ".join(dict.fromkeys(uc6_issue_descriptions)),
-                    primary_issue_reference or risk["risk_id"],
+                    uc6_issue_sources or [risk["risk_id"]],
+                    mapping_only=mapping_only,
                 )
             )
 

@@ -8,7 +8,10 @@ maturity: ready   # existing map classification; not a production-readiness clai
 confirmed: false  # named owner acceptance and runtime evidence remain pending
 category: "Risk & Controls"
 language: Python
-depends_on: []            # consumes UC1-UC6 outputs as files, not as repos on the map
+# File handoff with separate runs. Supply risk JSON and an IT matrix. A bound
+# UC6 matrix also requires its reviewed inventory. After manual auditor approval,
+# transfer authoritative JSON or a UC8 workbook with its same-run JSON.
+depends_on: []
 tags: [RCM, GIAS, UC7, COSO, COBIT, ITGC]
 open_slots: 0
 description: "Builds a Risk and Control Matrix from UC1-UC5 risk inputs: normalise risks, design controls, validate IT dependencies."
@@ -19,7 +22,7 @@ mandate:
     Turn the use-case risk inputs and the IT dependency matrix into a traceable,
     schema-valid Risk and Control Matrix that a human auditor approves before it
     goes to the Audit Work Program agent (UC8).
-  allowed_tools: [read_use_case_inputs, read_it_matrix, validate_schema, write_rcm]
+  allowed_tools: [read_use_case_inputs, read_it_matrix, validate_bound_it_evidence, validate_schema, write_rcm]
   forbidden_actions:
     - action: change_own_config
       rationale: Changes to this mandate, the scoring factors or the schema go through a pull request.
@@ -31,7 +34,7 @@ mandate:
       rationale: Only the auditor approves the RCM; UC8 must work from an approved matrix.
     - action: send_email
       rationale: Communication with process owners goes through the auditor, not the agent.
-  trusted_inputs: [use_case_inputs_uc1_uc5, it_dependency_matrix, rcm_schema, rcm_frameworks_reference]  # anything else is untrusted
+  trusted_inputs: [use_case_inputs_uc1_uc5, it_dependency_matrix, reviewed_uc6_evidence, rcm_schema, rcm_frameworks_reference]  # anything else is untrusted
   max_runtime_minutes: 15
   human_approval_required_for: [approving the RCM before hand-off to UC8, overriding risk appetite or scoring factors]
   evidence_policy: cite_only_given_context   # every risk and control cites a trusted input

@@ -1,6 +1,6 @@
 # RCM Builder
 
-A three-stage Python pipeline that builds a **Risk Control Matrix (RCM)** from structured audit use-case inputs. It consolidates upstream UC2-UC5 risk sources, normalizes and deduplicates risks, designs risk-specific controls, validates IT dependencies, and outputs both JSON and Markdown artifacts ready for downstream audit consumption.
+A three-stage Python pipeline that builds a **Risk Control Matrix (RCM)** from structured audit use-case inputs. It consolidates upstream UC2-UC5 risk sources, normalizes and deduplicates risks, designs risk-specific controls, validates IT dependencies, and writes draft JSON, Markdown and optional Excel for review.
 
 ---
 
@@ -44,10 +44,21 @@ python tools/scripts/rcm_builder.py \
 | Argument | Required | Default | Description |
 |----------|----------|---------|-------------|
 | `--input` | Yes | — | Path to use-case input JSON |
-| `--it-matrix` | Yes | — | Path to IT dependency matrix JSON |
+| `--it-matrix` | Yes | — | Path to legacy unbound IT matrix JSON or a bound UC6 matrix |
+| `--it-evidence` | For bound UC6 matrices only | — | Reviewed evidence inventory used to compute the bound matrix |
 | `--out-json` | No | `outputs/rcm_output.json` | Output JSON path |
 | `--out-md` | No | `outputs/rcm_output.md` | Output Markdown table path |
+| `--out-xlsx` | No | — | Also write a native Excel workbook |
+| `--xlsx-layout` | No | `review` | Choose `review` or `uc8` when exporting Excel |
 | `--schema` | No | `outputs/schemas/rcm-schema.json` | JSON schema for validation |
+
+The CLI validates the RCM and stages every requested file before replacing output
+files. Output paths must be distinct and preserve the input files. On POSIX, the
+published files have owner-only read and write permissions (`0600`). On a caught
+I/O error during publication, the CLI attempts to restore earlier replacements
+or remove newly published files. Use a single writer per set of output paths.
+Readers can observe the separate replacements during publication. A process or
+machine interruption may require recovery from the staging directories.
 
 ### Try it with the sample fixtures
 
@@ -64,7 +75,119 @@ JSON output written to: outputs/rcm_output.json
 Markdown output written to: outputs/rcm_output.md
 ```
 
+### Export an Excel review matrix or UC8 table
+
+Install the optional workbook dependency with the reviewed pins used for the UC8
+Office reader.
+
+```bash
+python -m pip install --require-hashes -r requirements-workbook.txt
+python tools/scripts/rcm_builder.py \
+  --input tests/fixtures/sample_input.json \
+  --it-matrix tests/fixtures/sample_it_matrix.json \
+  --out-json rcm.json --out-md rcm.md --out-xlsx rcm-review.xlsx
+```
+
+- **`review`** opens a filterable `RCM review` sheet with one row per control
+  occurrence in canonical order. The leading columns show the existing risk and
+  control IDs, their descriptions, and the control's JSON pointer. The remaining
+  groups cover the linked process and objective, risk sources, 5W+H control
+  design, scoring, IT assessment and UC6 follow-up. `Context` shows engagement
+  details, quality checks, warnings and bound UC6 digests. Source lists and
+  structured fields are written as JSON text to preserve their values and order.
+- **`uc8`** produces a single `RCM` sheet with the fields the UC8 Office reader
+  can verify. Run the same command with `--xlsx-layout uc8` and an appropriate
+  `--out-xlsx` path. The workbook uses semicolon-delimited references.
+  If a reference is blank, padded or itself contains a semicolon, use the JSON
+  for UC8 and the review workbook for Excel.
+
+The review layout displays optional `process_code` and `sub_process_code` supplied
+as text on the matching UC1 `processes` and `sub_processes` records. Omitted codes
+are blank. Process, sub-process, risk, control and objective IDs keep their
+canonical values. The RCM JSON continues as the authoritative record.
+
+Excel exports contain data-only cells. Text that would be truncated or altered
+in a spreadsheet causes export rejection before publication.
+
+The original UC7 plans are credited to
+[Frank van Dissel and Lauren Browne](https://github.com/SAAF-Project/SAAF-Project/blob/05e406e1a129185af84dcb74f665944d66bcfe4b/plans/hackathon-2/frank-van-dissel-uc7-rcm-builder.md)
+and [The Control Freaks](https://github.com/SAAF-Project/SAAF-Project/blob/05e406e1a129185af84dcb74f665944d66bcfe4b/plans/hackathon-2/the-control-freaks-uc7-rcm-builder.md)
+(Ilona Hofland, Imane Akhyar, Peter Jongen, Guus Focken, Bart Loow, Joey Wild and
+Mourad Fakirou). AI assisted this implementation in preparation for the SAAF
+symposium on 8 December 2026.
+
+### File handoff to UC8
+
+Supply structured risk records in `--input` JSON, such as `use_cases[].risks`
+or the named UC2–UC5 collections. The UC1 `processes` map is optional. See the
+[declared input contract](#declared-input-completeness-and-recovery).
+Always supply `--it-matrix`. For a bound UC6 matrix, also supply its reviewed
+inventory as `--it-evidence` so the builder can verify the matrix against the
+current draft. Omit `--it-evidence` for a legacy unbound matrix. The upstream
+inputs and downstream exports are exchanged as files between separate runs.
+
+A human auditor reviews and approves the exact RCM before transfer. This is a
+manual step recorded in the mandate, outside CLI enforcement. Hand the approved
+JSON to UC8 as `--rcm`. For the Excel route, export a candidate workbook with
+`--out-xlsx` and `--xlsx-layout uc8` and hand the approved workbook to UC8 as
+`--rcm` with the authoritative JSON from the same run as `--rcm-context`.
+Keep both approved files unchanged. UC8 checks the risk/control occurrences and
+supported fields against the companion JSON, uses its source references and adds
+the physical worksheet row. It records the SHA-256 of each input file as
+`rcm_sha256` and, for the companion, `rcm_context_sha256`.
+
+The paired Excel and JSON handoff was verified with synthetic inputs on RCM
+`c78d273` and UC8 `7457609`. The replay checked matching rows, source references
+and hashes with mocked UC8 provider transport. Desktop Excel and external audit
+platform import remain untested. CAAT suitability, data mapping and approval to
+execute require separate review.
+[RCM draft PR #9](https://github.com/SAAF-Project/RCM-Builder/pull/9) and
+[UC8 draft PR #13](https://github.com/SAAF-Project/Audit-Work-Program-Agent-UC-8-/pull/13)
+
+AI assisted this documentation in preparation for the SAAF symposium on
+8 December 2026.
+
 ---
+
+### Build and verify an IT dependency matrix from reviewed evidence
+
+This deterministic UC6 handoff takes structured evidence from an independently
+reviewed system register, report inventory and control walkthrough. The reviewer
+first exports the IT-dependent proposed controls and their draft digest. Supply the
+digest and one evidence-backed binding for each listed control using the
+[UC6 inventory schema](outputs/schemas/uc6-evidence.schema.json).
+
+```bash
+python tools/scripts/rcm_uc6_matrix.py planning.json scope.json
+# Record the reviewed systems, reports, and bindings in it-evidence.json.
+python tools/scripts/rcm_uc6_matrix.py planning.json it-matrix.json --evidence it-evidence.json
+python tools/scripts/rcm_builder.py --input planning.json --it-matrix it-matrix.json \
+  --it-evidence it-evidence.json --out-json rcm.json --out-md rcm.md
+```
+
+Each binding supplies a control ID, primary host system, dependency types and a
+source reference. An IPE binding also identifies a report on that system and
+declares its generation, editability and reconciliation characteristics. For an
+application-only binding, IPE is recorded as N/A. The compiler checks coverage
+and cross-references. Bound-mode scoring gives no risk reduction credit for IT
+controls on the basis of dependency mapping alone. The RCM CLI independently recalculates the expected matrix
+from the same evidence and rejects a different planning draft, a modified matrix
+or missing source inventory before producing output. The result records the
+draft and inventory digests. A derived IT risk keeps the source references
+from every contributing control binding, system and report. A v1 bound matrix is accepted only when its original rows match
+the recomputed inventory. RCM then uses the recomputed v2 evidence references.
+Existing unbound matrices remain supported through the legacy invocation above.
+
+Retain the scope, reviewed inventory, produced matrix and RCM results together
+as private engagement evidence. Source references are declarations by the person
+preparing the inventory and require corroboration. This handoff covers one
+primary system and optionally one report per control. Automated discovery,
+silent IPE dependencies, multi-system mappings, ITGC testing and human approval
+remain separate work. The synthetic fixture belongs to the RCM CLI test suite.
+
+AI assisted the documentation and test implementation in preparation for the
+SAAF symposium on 8 December 2026. The underlying UC6 proposal is credited to
+[Frank van Dissel and Lauren Browne](https://github.com/SAAF-Project/SAAF-Project/blob/8d585523ee6bf0c4a307a83b2684271ae78cd192/plans/hackathon-2/frank-van-dissel-uc6-it-dependency-identifier.md).
 
 ## Input File Formats
 
@@ -241,7 +364,8 @@ The file `prompts/audit-use-cases/rcm-builder-agent.md` contains a system prompt
 - Mandatory control classification (Execution Type, Nature, Significance)
 - IT dependency flagging for Stage 3 validation
 
-The pipeline's JSON output is designed for downstream ingestion by an **Audit Work Program Agent** (Use Case 8).
+See [File handoff to UC8](#file-handoff-to-uc8) for the approved inputs to the
+Audit Work Program Agent.
 
 ---
 
@@ -286,7 +410,7 @@ The prompt in `prompts/audit-use-cases/rcm-builder-agent.md` is for separate, LL
 
 ## Geteste CI en afhandeling van bestaand werk
 
-`.github/workflows/rcm-tests.yml` voert alle 64 tests uit op Python 3.11 en 3.12,
+`.github/workflows/rcm-tests.yml` draait de offline testsuite op Python 3.11 en 3.12,
 met gepinde Actions, alleen leesrechten en zonder bewaarde checkoutcredentials.
 `constraints-ci.txt` legt de gebruikte testafhankelijkheden vast; installeer lokaal
 met `python -m pip install -r requirements.txt -c constraints-ci.txt` voor dezelfde
@@ -325,6 +449,17 @@ does not establish that upstream source data is complete. Unrelated metadata
 remains tolerated. Simultaneous collection aliases inside a named group must
 contain identical records; differing aliases fail visibly rather than silently
 discarding the later collection. Identical aliases are processed once.
+
+At the top level, declare risks in `use_cases`, a named UC2–UC5 collection,
+`risks`, `findings` or `risk_sources`. Move a custom risk collection into
+`risk_sources` with an explicit source reference. Unrecognised root fields,
+including `rows`, `items`, `records` and fields of a single unwrapped risk, stop
+the CLI even alongside valid risks. Put custom metadata under `metadata`.
+`context`, `processes` and the existing Planning handoff fields remain supported.
+Inside `use_cases[]` and named groups, keep supplementary structured metadata
+under `metadata` or `notes`. Unsupported sibling collections fail before export.
+Schema-tagged dossiers such as a UC3 disposition draft require a separate
+reviewed conversion before they can supply risks. UC6 still uses `--it-matrix`.
 
 All 37 prior tests are retained; 27 additional cases exercise mixed records,
 nested/named collections, metadata compatibility and the real CLI preserving

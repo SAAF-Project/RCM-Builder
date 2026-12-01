@@ -1,6 +1,7 @@
 import json
 import os
 import pathlib
+import subprocess
 import sys
 
 import pytest
@@ -12,6 +13,7 @@ from rcm_builder import (  # noqa: E402
     calculate_preliminary_residual,
     deduplicate_risks,
     draft_control,
+    main,
     normalize_risk,
     parse_use_cases,
     run_pipeline,
@@ -430,3 +432,79 @@ def test_to_markdown_table_contains_new_uc7_headers():
     assert "| Source References |" in markdown
     assert "| Additional ITGC Control |" in markdown
     assert "RISK-0001" in markdown
+
+
+@pytest.fixture
+def paired_cli(tmp_path):
+    root = pathlib.Path(__file__).resolve().parents[1]
+    script = root / "tools/scripts/rcm_builder.py"
+    fixtures = root / "tests/fixtures"
+    report_json, report_md = tmp_path / "report.json", tmp_path / "report.md"
+    args = [
+        script, "--input", fixtures / "sample_input.json",
+        "--it-matrix", fixtures / "sample_it_matrix.json", "--schema", SCHEMA_PATH,
+        "--out-json", report_json, "--out-md", report_md,
+    ]
+    return list(map(str, args)), report_json, report_md
+
+
+@pytest.mark.parametrize("existing_json", [True, False])
+def test_paired_cli_rejects_directory_destination(paired_cli, existing_json):
+    args, report_json, report_md = paired_cli
+    if existing_json:
+        report_json.write_bytes(b"previous JSON")
+    report_md.mkdir()
+    existing_entry = report_md / "keep.txt"
+    existing_entry.write_bytes(b"previous directory contents")
+
+    run = subprocess.run([sys.executable, "-B", *args], capture_output=True, text=True, timeout=30)
+
+    assert report_json.exists() == existing_json
+    if existing_json:
+        assert report_json.read_bytes() == b"previous JSON"
+    assert existing_entry.read_bytes() == b"previous directory contents"
+    assert run.returncode == 2 and "RCM output paths must be regular files" in run.stderr
+    assert not run.stdout
+
+
+@pytest.mark.parametrize("existing_json", [True, False])
+def test_paired_cli_rolls_back_second_publication_failure(paired_cli, monkeypatch, capsys, existing_json):
+    args, report_json, report_md = paired_cli
+    if existing_json:
+        report_json.write_bytes(b"previous JSON")
+    report_md.write_bytes(b"previous Markdown")
+    real_replace = pathlib.Path.replace
+
+    def replace(source, target):
+        if source.name == "export" and target == report_md:
+            assert json.loads(report_json.read_bytes())["risks"]
+            raise OSError("injected second publication failure")
+        return real_replace(source, target)
+
+    monkeypatch.setattr(pathlib.Path, "replace", replace)
+    monkeypatch.setattr(sys, "argv", args)
+    with pytest.raises(SystemExit) as exc_info:
+        main()
+
+    assert exc_info.value.code == 2
+    output = capsys.readouterr()
+    assert "injected second publication failure; previous outputs restored" in output.err
+    assert not output.out
+    assert report_json.exists() == existing_json
+    if existing_json:
+        assert report_json.read_bytes() == b"previous JSON"
+    assert report_md.read_bytes() == b"previous Markdown"
+    assert not list(report_json.parent.glob(".rcm-export-*"))
+
+
+def test_paired_cli_writes_both_formats_without_workbook_dependency(paired_cli, monkeypatch):
+    args, report_json, report_md = paired_cli
+    monkeypatch.setattr(sys, "argv", args)
+    monkeypatch.setitem(sys.modules, "rcm_workbook", None)
+
+    main()
+
+    result = json.loads(report_json.read_bytes())
+    assert result["risks"]
+    assert report_json.read_bytes() == json.dumps(result, indent=2).encode("utf-8")
+    assert report_md.read_bytes() == to_markdown_table(result).encode("utf-8")

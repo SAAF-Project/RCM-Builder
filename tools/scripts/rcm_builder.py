@@ -11,8 +11,11 @@ import argparse
 import json
 import re
 import sys
+from contextlib import ExitStack
 from datetime import datetime, timezone
 from pathlib import Path
+from shutil import copy2, rmtree
+from tempfile import mkdtemp
 from typing import Any
 
 from rapidfuzz import fuzz
@@ -129,6 +132,11 @@ _SOURCE_TYPE_DEFAULTS = {
     "regulatory_risks": ("UC5", "Regulatory and Compliance Inputs"),
     "compliance_risks": ("UC5", "Regulatory and Compliance Inputs"),
     "risk_sources": ("UC2-UC5", "Consolidated Risk Sources"),
+}
+_RISK_INPUT_COLLECTIONS = {*_SOURCE_TYPE_DEFAULTS, "risks", "findings"}
+_RISK_INPUT_ENVELOPE_KEYS = {
+    "context", "processes", "use_cases", "metadata", "notes", "submitted_by",
+    "planning_handoff_format", "planning_bundle_sha256", "planning_risk_count",
 }
 
 _SCENARIO_BLUEPRINTS = [
@@ -668,6 +676,11 @@ class RiskInputError(ValueError):
     """A declared risk collection cannot be completely inspected."""
 
 
+def _reject_schema_tagged_risk_input(record: dict) -> None:
+    if "schema" in record:
+        raise RiskInputError("schema-tagged documents are not supported as risk input")
+
+
 def _object_entries(value: Any, location: str) -> list[dict]:
     if not isinstance(value, list):
         raise RiskInputError(f"{location} must be an array of objects")
@@ -714,6 +727,7 @@ def _flatten_risk_items(group_context: dict, items: list[dict], *, strict: bool 
     for index, raw_risk in enumerate(items, start=1):
         if not isinstance(raw_risk, dict):
             continue
+        _reject_schema_tagged_risk_input(raw_risk)
         if strict:
             _require_risk_content(raw_risk, f"risk record {index}")
 
@@ -745,6 +759,14 @@ def _flatten_risk_items(group_context: dict, items: list[dict], *, strict: bool 
     return flattened
 
 
+def _check_risk_group_fields(group: dict, collection_keys: tuple[str, ...]) -> None:
+    for key, value in group.items():
+        if key in collection_keys or key in {"metadata", "notes"}:
+            continue
+        if key in _COLLECTION_KEYS or key == "rows" or isinstance(value, (dict, list)):
+            raise RiskInputError(f"unsupported field {key!r} beside a declared risk collection")
+
+
 def _extract_group_items(container: Any) -> list[dict]:
     if isinstance(container, list):
         return [item for item in container if isinstance(item, dict)]
@@ -752,9 +774,11 @@ def _extract_group_items(container: Any) -> list[dict]:
     if not isinstance(container, dict):
         return []
 
+    _reject_schema_tagged_risk_input(container)
     declared = [(key, _object_entries(container[key], key))
                 for key in _COLLECTION_KEYS if key in container]
     if declared:
+        _check_risk_group_fields(container, _COLLECTION_KEYS)
         first_key, first_items = declared[0]
         # Aliases may repeat the same records, but must not hide other input.
         # JSON comparison retains value types while ignoring object key order.
@@ -771,7 +795,7 @@ def _extract_group_items(container: Any) -> list[dict]:
     return []
 
 
-def _parse_named_collection(name: str, value: Any, *, strict: bool = False, has_uc1_map: bool = False) -> list[dict]:
+def _parse_named_collection(name: str, value: Any, *, has_uc1_map: bool = False) -> list[dict]:
     source_use_case, risk_source = _default_source_metadata(name)
     flattened: list[dict] = []
 
@@ -781,10 +805,8 @@ def _parse_named_collection(name: str, value: Any, *, strict: bool = False, has_
         return parse_use_cases(nested, has_uc1_map=has_uc1_map)
 
     if isinstance(value, list):
-        if strict:
-            _object_entries(value, name)
-        for item in value:
-            if isinstance(item, dict) and any(key in item for key in _COLLECTION_KEYS):
+        for item in _object_entries(value, name):
+            if any(key in item for key in _COLLECTION_KEYS):
                 group_context = {
                     "source_use_case": item.get("use_case_id") or item.get("id") or source_use_case,
                     "risk_source": item.get("risk_source") or item.get("source_type") or risk_source,
@@ -796,7 +818,7 @@ def _parse_named_collection(name: str, value: Any, *, strict: bool = False, has_
                     "risk_category": item.get("risk_category"),
                 }
                 flattened.extend(_flatten_risk_items(group_context, _extract_group_items(item), strict=True, has_uc1_map=has_uc1_map))
-            elif isinstance(item, dict):
+            else:
                 group_context = {
                     "source_use_case": item.get("use_case_id") or source_use_case,
                     "risk_source": item.get("risk_source") or item.get("source_type") or risk_source,
@@ -807,7 +829,7 @@ def _parse_named_collection(name: str, value: Any, *, strict: bool = False, has_
                     "objective": item.get("objective", ""),
                     "risk_category": item.get("risk_category"),
                 }
-                flattened.extend(_flatten_risk_items(group_context, [item], strict=strict, has_uc1_map=has_uc1_map))
+                flattened.extend(_flatten_risk_items(group_context, [item], strict=True, has_uc1_map=has_uc1_map))
         return flattened
 
     if isinstance(value, dict):
@@ -823,9 +845,9 @@ def _parse_named_collection(name: str, value: Any, *, strict: bool = False, has_
         }
         declared_wrapper = any(key in value for key in _COLLECTION_KEYS)
         items = _extract_group_items(value)
-        if strict and not declared_wrapper and not items:
+        if not declared_wrapper and not items:
             raise RiskInputError(f"{name} has no substantive risk content")
-        flattened.extend(_flatten_risk_items(group_context, items, strict=strict or declared_wrapper, has_uc1_map=has_uc1_map))
+        flattened.extend(_flatten_risk_items(group_context, items, strict=True, has_uc1_map=has_uc1_map))
 
     return flattened
 
@@ -841,10 +863,13 @@ def parse_use_cases(input_data: dict, *, has_uc1_map: bool = False) -> list[dict
     """
     if not isinstance(input_data, dict):
         raise RiskInputError("risk input must be an object")
+    _reject_schema_tagged_risk_input(input_data)
     has_uc1_map = has_uc1_map or bool(input_data.get("processes"))
     flat: list[dict] = []
 
     for use_case in _object_entries(input_data.get("use_cases", []), "use_cases"):
+        _reject_schema_tagged_risk_input(use_case)
+        _check_risk_group_fields(use_case, ("risks",))
         use_case_id = use_case.get("id", "<unknown>")
         required_fields = ["id", "process_id"] if has_uc1_map else ["id", "process_id", "process_name"]
         missing = [field for field in required_fields if field not in use_case]
@@ -871,15 +896,17 @@ def parse_use_cases(input_data: dict, *, has_uc1_map: bool = False) -> list[dict
                 )
         flat.extend(_flatten_risk_items(group_context, risks, strict=True, has_uc1_map=has_uc1_map))
 
-    handled_keys = {"context", "processes", "use_cases"}
     for key, value in input_data.items():
-        if key in handled_keys:
+        if key in _RISK_INPUT_ENVELOPE_KEYS:
             continue
-        strict = key.lower() in _SOURCE_TYPE_DEFAULTS or key.lower() in _COLLECTION_KEYS
-        if strict and not isinstance(value, (dict, list)):
+        if key.lower() not in _RISK_INPUT_COLLECTIONS:
+            raise RiskInputError(
+                f"unsupported risk input field {key!r}; "
+                "use a named risk collection, risk_sources or metadata"
+            )
+        if not isinstance(value, (dict, list)):
             raise RiskInputError(f"{key} must be a risk object or an array of objects")
-        if isinstance(value, (dict, list)):
-            flat.extend(_parse_named_collection(key, value, strict=strict, has_uc1_map=has_uc1_map))
+        flat.extend(_parse_named_collection(key, value, has_uc1_map=has_uc1_map))
 
     return flat
 
@@ -1373,6 +1400,7 @@ if str(_SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(_SCRIPTS_DIR))
 
 from rcm_it_validator import apply_it_validation  # noqa: E402
+from rcm_uc6_matrix import read_json, verify_matrix  # noqa: E402
 
 
 def validate_against_schema(rcm: dict, schema_path: Path) -> None:
@@ -1479,42 +1507,147 @@ def to_markdown_table(rcm: dict) -> str:
     return "\n".join(lines)
 
 
-def run_pipeline(input_data: dict, it_matrix: dict) -> dict:
+def run_pipeline(input_data: dict, it_matrix: dict, *, it_evidence: dict | None = None) -> dict:
     draft = build_draft_rcm(input_data)
-    return apply_it_validation(draft, it_matrix)
+    it_matrix = verify_matrix(input_data, draft, it_matrix, it_evidence)
+    result = apply_it_validation(draft, it_matrix, mapping_only=it_evidence is not None)
+    if it_evidence is not None:
+        result["uc6_evidence_binding"] = {
+            "contract": it_matrix["contract"],
+            "draft_sha256": it_matrix["uc6_draft_sha256"],
+            "inventory_sha256": it_matrix["uc6_evidence_sha256"],
+        }
+    return result
+
+
+def _validate_export_paths(outputs: tuple[Path, ...], sources: tuple[Path, ...]) -> tuple[Path, ...]:
+    resolved = tuple(path.resolve() for path in outputs)
+    if any(path.exists() and not path.is_file() for path in resolved):
+        raise ValueError("RCM output paths must be regular files")
+    for index, output in enumerate(resolved):
+        for protected in (*sources, *resolved[index + 1:]):
+            protected = protected.resolve()
+            if output == protected or (output.exists() and protected.exists() and output.samefile(protected)):
+                raise ValueError("RCM outputs must be distinct and preserve all inputs")
+            if output in protected.parents or protected in output.parents:
+                raise ValueError("an RCM output cannot contain another output or input")
+    return resolved
+
+
+def _write_exports(paths: tuple[Path, ...], payloads: tuple[bytes, ...]) -> None:
+    # Stage every payload and its rollback copy on that destination's filesystem.
+    retained = set()
+
+    def remove_stage(folder):
+        if folder not in retained:
+            rmtree(folder, ignore_errors=True)
+
+    with ExitStack() as pending:
+        staged = []
+        for path, payload in zip(paths, payloads, strict=True):
+            path.parent.mkdir(parents=True, exist_ok=True)
+            folder = Path(mkdtemp(prefix=".rcm-export-", dir=path.parent))
+            pending.callback(remove_stage, folder)
+            temporary = folder / "export"
+            with temporary.open("xb") as file:
+                temporary.chmod(0o600)
+                file.write(payload)
+            backup = folder / "previous" if path.exists() else None
+            if backup is not None:
+                copy2(path, backup)
+            staged.append((temporary, path, backup))
+
+        published = []
+        try:
+            for temporary, path, backup in staged:
+                # This also detects a new destination made visible through another
+                # spelling on a case-insensitive filesystem.
+                if backup is None and path.exists():
+                    raise OSError(f"RCM output appeared during publication: {path}")
+                temporary.replace(path)
+                published.append((path, backup))
+        except OSError as write_error:
+            failed = []
+            for path, backup in reversed(published):
+                try:
+                    if backup is None:
+                        path.unlink()
+                    else:
+                        backup.replace(path)
+                except OSError as rollback_error:
+                    if backup is not None:
+                        retained.add(backup.parent)
+                    failed.append(f"{path}: {rollback_error}" + (f" (previous file: {backup})" if backup else ""))
+            if failed:
+                raise OSError(f"{write_error}; rollback needs attention at {'; '.join(failed)}") from write_error
+            raise OSError(f"{write_error}; previous outputs restored") from write_error
 
 
 def main() -> None:
+    from jsonschema.exceptions import ValidationError
+
     parser = argparse.ArgumentParser(description="RCM Builder Pipeline")
     parser.add_argument("--input", required=True, help="Path to use-case input JSON")
     parser.add_argument("--it-matrix", required=True, help="Path to IT dependency matrix JSON")
+    parser.add_argument("--it-evidence", type=Path, help="Source inventory required for a bound UC6 matrix")
     parser.add_argument("--out-json", default="outputs/rcm_output.json", help="Output JSON path")
     parser.add_argument("--out-md", default="outputs/rcm_output.md", help="Output Markdown path")
+    parser.add_argument("--out-xlsx", type=Path, help="Optional native Excel workbook path")
+    parser.add_argument("--xlsx-layout", choices=("review", "uc8"), help="Excel layout (default: review)")
     parser.add_argument("--schema", default="outputs/schemas/rcm-schema.json", help="Schema path")
     args = parser.parse_args()
+    if args.xlsx_layout and args.out_xlsx is None:
+        parser.error("--xlsx-layout requires --out-xlsx; no output written")
 
-    input_data = json.loads(Path(args.input).read_text())
-    it_matrix = json.loads(Path(args.it_matrix).read_text())
     try:
-        result = run_pipeline(input_data, it_matrix)
+        input_data = read_json(Path(args.input))
+        it_matrix = read_json(Path(args.it_matrix))
+        it_evidence = read_json(args.it_evidence) if args.it_evidence else None
+        result = run_pipeline(input_data, it_matrix, it_evidence=it_evidence)
     except RiskInputError as exc:
         parser.error(f"incomplete risk input: {exc}; no output written")
+    except (ValueError, OSError) as exc:
+        parser.error(f"invalid JSON input or UC6 evidence: {exc}; no output written")
 
     schema_path = Path(args.schema)
     if not schema_path.is_file():
         parser.error(f"schema file not found at '{schema_path}'; no output written")
-    validate_against_schema(result, schema_path)
+
+    inputs = (Path(args.input), Path(args.it_matrix), schema_path)
+    if args.it_evidence is not None:
+        inputs = (*inputs, args.it_evidence)
+    outputs = {"JSON": Path(args.out_json), "Markdown": Path(args.out_md)}
+    if args.out_xlsx is not None:
+        if args.out_xlsx.suffix.casefold() != ".xlsx":
+            parser.error("--out-xlsx requires an .xlsx filename; no output written")
+        outputs["Excel"] = args.out_xlsx
+
+    try:
+        paths = _validate_export_paths(tuple(outputs.values()), inputs)
+        validate_against_schema(result, schema_path)
+        payloads = (
+            json.dumps(result, indent=2).encode("utf-8"),
+            to_markdown_table(result).encode("utf-8"),
+        )
+        if args.out_xlsx is not None:
+            try:
+                from rcm_workbook import build_workbook
+            except ModuleNotFoundError as exc:
+                if exc.name in {"openpyxl", "et_xmlfile"}:
+                    parser.error("install requirements-workbook.txt for --out-xlsx; no output written")
+                raise
+            payloads = (*payloads, build_workbook(result, args.xlsx_layout or "review", input_data))
+        _write_exports(paths, payloads)
+    except ValidationError:
+        parser.error("RCM output failed schema validation; no output written")
+    except (ValueError, RuntimeError) as exc:
+        parser.error(f"invalid RCM export: {exc}; no output written")
+    except OSError as exc:
+        parser.error(f"could not write RCM exports: {exc}")
+
     print("Schema validation: PASSED")
-
-    out_json = Path(args.out_json)
-    out_json.parent.mkdir(parents=True, exist_ok=True)
-    out_json.write_text(json.dumps(result, indent=2))
-    print(f"JSON output written to: {out_json}")
-
-    out_md = Path(args.out_md)
-    out_md.parent.mkdir(parents=True, exist_ok=True)
-    out_md.write_text(to_markdown_table(result))
-    print(f"Markdown output written to: {out_md}")
+    for label, path in outputs.items():
+        print(f"{label} output written to: {path}")
 
 
 if __name__ == "__main__":

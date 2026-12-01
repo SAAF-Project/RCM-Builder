@@ -1,0 +1,24 @@
+{
+  "draft_sha256": "e9dcf8857cdefe64c754dc3e8a268e6884c4f721fdead2998ba63244b9deafbf",
+  "systems": [
+    {"system_id": "LEDGER-TRAIN", "name": "Practice Ledger", "source_ref": "training-asset-register#2"},
+    {"system_id": "REPORTS-TRAIN", "name": "Practice Reporting", "source_ref": "training-asset-register#3"}
+  ],
+  "reports": [
+    {
+      "report_id": "REVIEW-EXPORT",
+      "system_id": "REPORTS-TRAIN",
+      "report_name": "Journal exception export",
+      "system_generated": true,
+      "editable_after_export": true,
+      "reconciliation_exists": false,
+      "source_ref": "training-report-catalog#5"
+    }
+  ],
+  "bindings": [
+    {"control_id": "CTRL-0001", "system_id": "LEDGER-TRAIN", "use": "application", "itgc_dependency_types": ["Access", "Change"], "source_ref": "training-control-walkthrough#1"},
+    {"control_id": "CTRL-0002", "system_id": "REPORTS-TRAIN", "use": "ipe", "report_id": "REVIEW-EXPORT", "itgc_dependency_types": ["Operations"], "source_ref": "training-control-walkthrough#2"},
+    {"control_id": "CTRL-0003", "system_id": "LEDGER-TRAIN", "use": "application", "itgc_dependency_types": ["Access"], "source_ref": "training-control-walkthrough#3"},
+    {"control_id": "CTRL-0004", "system_id": "REPORTS-TRAIN", "use": "ipe", "report_id": "REVIEW-EXPORT", "itgc_dependency_types": ["Operations", "Change"], "source_ref": "training-control-walkthrough#4"}
+  ]
+}

@@ -6,6 +6,16 @@
   "required": ["rcm_version", "generated_at", "risks"],
   "properties": {
     "rcm_version": { "type": "string" },
+    "uc6_evidence_binding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["contract", "draft_sha256", "inventory_sha256"],
+      "properties": {
+        "contract": { "const": "saaf.uc6-it-matrix/v2" },
+        "draft_sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+        "inventory_sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
+      }
+    },
     "generated_at": { "type": "string", "format": "date-time" },
     "context": {
       "type": "object",

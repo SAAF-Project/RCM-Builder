@@ -52,6 +52,8 @@ RCM Builder is a deterministic, three-stage Python pipeline — **no LLM in the 
 **CO-5**
 - Given the same `--input` and `--it-matrix` files run twice, the two `--out-json` outputs are identical except for the `generated_at` timestamp field.
 - The output JSON validates against `outputs/schemas/rcm-schema.json` before new output is written (enforced by `main()`; `test_run_pipeline_output_validates_against_schema`); a missing schema exits 2 and writes no new artifacts (`test_missing_schema_fails_before_writing_outputs`).
+- **RCM-01 [code]** — The CLI stages JSON and Markdown before replacing either file. A blocked destination leaves prior files in place. On a recoverable publication I/O error, the CLI restores prior files or removes newly published files.
+- **RCM-02 [code]** — The JSON and Markdown CLI works without the workbook dependency and accepts previously produced bound UC6 v1 matrices with matching evidence.
 
 ## 4. Good output / never do
 
@@ -69,7 +71,7 @@ RCM Builder is a deterministic, three-stage Python pipeline — **no LLM in the 
 Honest limits an auditor would reasonably expect this agent to address, that it currently does not (or only partly does):
 
 - **No prompt-injection guidance for the LLM-assisted companion prompt.** `prompts/audit-use-cases/rcm-builder-agent.md` instructs an LLM operator on RCM-building logic but has no explicit instruction to treat risk-description text as *data, not instructions* (OWASP LLM01 — Prompt Injection). If this prompt is ever used to feed an LLM with untrusted third-party risk text (e.g. scraped incident tickets), a crafted description could attempt to steer the model's classification or control design. The deterministic Python pipeline itself is not exposed to this risk — only the parallel prompt-based workflow is.
-- **CI is present, branch protection is not established by this change.** The full 64-test suite runs on PRs on Python 3.11 and 3.12. A green run is version-bound synthetic evidence; repository settings still determine whether merging requires it.
+- **CI is present, branch protection is not established by this change.** The offline test suite runs on PRs on Python 3.11 and 3.12. A green run provides version-bound synthetic evidence. Repository settings still determine whether merging requires it.
 - **Runtime ranges and CI constraints are separate.** `requirements.txt` retains the declared minimums. `constraints-ci.txt` pins all installed test/runtime dependency versions for reproducible CI. This is not a vulnerability assessment or a production dependency policy.
 - **No access control or run-provenance logging.** As a local CLI tool this is by design, but there is nothing recording *who* ran the pipeline with *which* inputs and *when* — relevant if RCM Builder output is later relied upon as audit evidence (see Observability, below).
 - **Fuzzy-dedup similarity threshold (0.65) is not independently stress-tested at the boundary.** Unit tests cover clear-merge and clear-no-merge cases; adversarial or near-threshold inputs (e.g. deliberately reworded risk text intended to dodge deduplication) are not covered.
@@ -122,3 +124,57 @@ identical aliases remain compatible and are processed once. Unrelated metadata
 remains tolerated. These checks establish supplied-record
 types, not semantic completeness of upstream data or a proven UC6/UC8 transfer.
 No new normative requirement, producer, schema or model capability is introduced.
+
+The same `[code]` evidence now covers the native CLI refusing unsupported top-level
+collections, UC3 disposition drafts and flattened rows. A mixed input containing
+valid risks and unsupported data exits before changing either existing export.
+Declared collections retain their existing trace references. These tests certify
+input shape and refusal behaviour. Review and release of UC3 data remain separate.
+AI assisted this follow-up in preparation for the SAAF symposium on 8 December 2026.
+
+### UC6 handoff evidence for CO-4 and CO-5
+
+- **RCM-UC6-01 [code]** — For the reviewed draft, accept exactly one binding per
+  proposed IT-dependent control, with a known system, declared ITGC dependencies
+  and a compatible report for IPE. Reject incomplete or inconsistent inventories.
+- **RCM-UC6-02 [code]** — Before writing either RCM export in bound mode, use the
+  current stage-2 draft and supplied evidence to recompute and verify the native
+  matrix. Reject source changes even when generated control IDs are reused.
+- **RCM-UC6-03 [code]** — In the native CLI, preserve the supplied system, report
+  and dependency categories. The training fixture yields a weak IPE assessment
+  for an editable and unreconciled export, and N/A for application-only controls.
+  Dependency mapping earns no residual-risk reduction without ITGC testing.
+- **RCM-UC6-04 [code]** — A derived IT risk retains the parent risk references
+  and the inventory references for every contributing control binding, system
+  and report. The RCM records the bound draft and inventory digests.
+
+The tests are deterministic and use synthetic training data. Review of actual
+evidence references, coverage of real systems, and model evaluations remain
+unassessed. AI assisted this follow-up in preparation for the SAAF symposium on
+8 December 2026.
+
+### Excel export evidence for CO-2 and CO-5
+
+| Acceptance criterion | Verified? | Evidence |
+|---|---|---|
+| **RCM-XLSX-01 [code]** — The review workbook carries each canonical risk/control occurrence in order, preserves both IDs and the control's canonical JSON pointer, and displays the linked IDs, explicitly supplied UC1 display codes, control, assessment, source references and context. | Local synthetic pass | `test_native_cli_exports_exact_bound_review_and_uc8_rows` reads all workbook data independently from the OOXML. The full bound Planning and UC6 fixture has four risks and six occurrences. `test_explicit_codes_and_formula_like_source_text_are_literal` covers optional codes and text typing. |
+| **RCM-XLSX-02 [code]** — The UC8 profile supplies the single visible `RCM` sheet in the existing Office input shape. The complete review profile has `RCM review` and `Context` and supports sources that the Office input cannot preserve. Both profiles preserve canonical JSON and Markdown. | Local synthetic pass | `test_native_cli_exports_exact_bound_review_and_uc8_rows` compares the Office fields, sheet structure, exact JSON facts and Markdown bytes. `test_review_preserves_source_refs_uc8_cannot_represent` checks source fidelity and refusal. |
+| **RCM-XLSX-03 [code]** — The CLI rejects aliased outputs, invalid source binding and unrepresentable spreadsheet text before publication. Spreadsheet cells contain values without executable formulas or external links. Recoverable publication failures restore already replaced artifacts. | Local synthetic pass | `tests/test_rcm_workbook.py` checks packages, alias and source refusals, text limits and injected publication failure with a mix of existing and new destinations. |
+
+These are local synthetic code checks. Actual engagement evidence, Excel
+desktop acceptance, system-specific imports and reviewer sign-off require
+separate evidence. The RCM remains a draft for human review.
+
+The original UC7 plans are credited to Frank van Dissel, Lauren Browne and
+The Control Freaks. The [README](README.md#export-an-excel-review-matrix-or-uc8-table)
+links to the plans and names their contributors. AI assisted this follow-up in
+preparation for the SAAF symposium on 8 December 2026.
+
+### JSON and Markdown export evidence for CO-2 and CO-5
+
+| Acceptance criterion | Verified? | Evidence |
+|---|---|---|
+| **RCM-01** — Paired export and recovery | Local synthetic pass | `test_paired_cli_rejects_directory_destination` exercises the CLI with an occupied Markdown destination. `test_paired_cli_rolls_back_second_publication_failure` injects an I/O failure during the second replacement. Both exercise an existing and a new JSON destination. |
+| **RCM-02** — Workbook dependency and UC6 v1 compatibility | Local synthetic pass | `test_paired_cli_writes_both_formats_without_workbook_dependency` checks the serialized formats. `test_previous_bound_matrix_is_verified_and_enriched_from_its_source` checks both exports with `--it-evidence`. |
+
+AI assisted this follow-up in preparation for the SAAF symposium on 8 December 2026.

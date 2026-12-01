@@ -1,0 +1,86 @@
+{
+  "planning_handoff_format": "saaf.audit-planning.rcm-input.v1",
+  "planning_bundle_sha256": "f5a8617a05556a03dbc01a42816f676865174d9145a0b1c4c40da69c11e232d6",
+  "planning_risk_count": 3,
+  "processes": [
+    {
+      "process_id": "P-LEDGER",
+      "process_name": "Training ledger",
+      "sub_processes": [
+        {
+          "sub_process_id": "S-REVIEW",
+          "sub_process_name": "Approval review",
+          "business_objectives": [
+            {
+              "objective_id": "OBJ-1001",
+              "objective_description": "Review the approval records"
+            }
+          ]
+        },
+        {
+          "sub_process_id": "S-ARCHIVE",
+          "sub_process_name": "Review archive",
+          "business_objectives": [
+            {
+              "objective_id": "OBJ-1002",
+              "objective_description": "Retain the ledger review"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "use_cases": [
+    {
+      "id": "UC2",
+      "process_id": "P-LEDGER",
+      "process_name": "Training ledger",
+      "sub_process_id": "S-REVIEW",
+      "sub_process_name": "Approval review",
+      "objective": "Review the approval records",
+      "risks": [
+        {
+          "source_reference": "FIND-001",
+          "cause": "A review list is fragmented",
+          "event": "An approval in the practice ledger is missed",
+          "impact": "A training review is incomplete",
+          "risk_category": "Operational"
+        }
+      ]
+    },
+    {
+      "id": "UC3",
+      "process_id": "P-LEDGER",
+      "process_name": "Training ledger",
+      "sub_process_id": "S-REVIEW",
+      "sub_process_name": "Approval review",
+      "objective": "Review the approval records",
+      "risks": [
+        {
+          "source_reference": "INC-017",
+          "cause": "A review list is fragmented",
+          "event": "An approval in the practice ledger is missed",
+          "impact": "A training review is incomplete",
+          "risk_category": "Operational"
+        }
+      ]
+    },
+    {
+      "id": "UC5",
+      "process_id": "P-LEDGER",
+      "process_name": "Training ledger",
+      "sub_process_id": "S-ARCHIVE",
+      "sub_process_name": "Review archive",
+      "objective": "Retain the ledger review",
+      "risks": [
+        {
+          "source_reference": "TRAINING-SECTION-3",
+          "cause": "Archive responsibilities are unclear",
+          "event": "A review record is not retained",
+          "impact": "The synthetic review cannot be reconstructed",
+          "risk_category": "Compliance"
+        }
+      ]
+    }
+  ]
+}

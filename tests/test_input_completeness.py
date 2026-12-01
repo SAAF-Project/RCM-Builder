@@ -58,6 +58,71 @@ def test_unrelated_scalar_list_and_dict_metadata_remains_tolerated():
     assert first==second
 
 
+@pytest.mark.parametrize("key", ["rows", "items", "records", "custom_source", "it_dependency_matrix"])
+@pytest.mark.parametrize("include_supported_source", [False, True])
+def test_unknown_top_level_collections_are_not_risk_sources(key, include_supported_source):
+    data = source() if include_supported_source else {}
+    data[key] = [{"description": "Unapproved synthetic disposition", "incident_id": "D-01"}]
+    with pytest.raises(RiskInputError, match=f"unsupported risk input field '{key}'"):
+        build_draft_rcm(data)
+
+
+def test_declared_source_wrappers_still_accept_and_trace_records():
+    record = {"description": "Synthetic declared risk", "source_reference": "D-01"}
+    data = source()
+    data["risk_sources"] = [{"items": [record]}]
+    data["metadata"] = {"rows": [record]}
+    risks = parse_use_cases(data)
+    assert len(risks) == 4
+    assert risks[-1]["source_reference"] == "D-01"
+
+
+@pytest.mark.parametrize("field", ["rows", "findings", "unlabelled_collection"])
+def test_legacy_groups_reject_undeclared_sibling_collections(field):
+    data = source()
+    data["use_cases"][0][field] = [{"description": "Unapproved synthetic disposition"}]
+    with pytest.raises(RiskInputError, match=f"unsupported field '{field}'"):
+        build_draft_rcm(data)
+
+
+@pytest.mark.parametrize("payload", [
+    {"rows": [{"description": "Unapproved synthetic disposition"}]},
+    {"rows": {"description": "Unapproved synthetic disposition"}},
+    {"rows": "Unapproved synthetic disposition"},
+    {"rows": None},
+    {"description": "Unapproved synthetic disposition", "incident_id": "D-01"},
+    {"dispositions": {"rows": [{"description": "Unapproved synthetic disposition"}]}},
+    {"schema": "uc3-disposition-draft/v1", "dispositions": {"rows": []}},
+    {"risk_sources": [{"schema": "uc3-disposition-draft/v1", "items": [
+        {"description": "Unapproved synthetic disposition"}]}]},
+    {"risk_sources": {"items": [{"schema": "uc3-disposition-draft/v1",
+                                "description": "Unapproved synthetic disposition"}]}},
+    {"risk_sources": {"items": [{"description": "Declared synthetic risk"}],
+                      "rows": [{"description": "Undeclared synthetic disposition"}]}},
+    {"risk_sources": [{"items": [{"description": "Declared synthetic risk"}],
+                       "custom_collection": {"summary": "Undeclared synthetic disposition"}}]},
+])
+def test_cli_refuses_disposition_data_before_replacing_output(tmp_path, payload):
+    incoming = tmp_path / "input.json"
+    incoming.write_text(json.dumps({**source(), **payload}), encoding="utf-8")
+    output = tmp_path / "result.json"
+    markdown = tmp_path / "result.md"
+    output.write_bytes(b"previous reviewed JSON artifact")
+    markdown.write_bytes(b"previous reviewed Markdown artifact")
+    result = subprocess.run(
+        [sys.executable, str(ROOT / "tools/scripts/rcm_builder.py"),
+         "--input", str(incoming), "--it-matrix", str(ROOT / "tests/fixtures/sample_it_matrix.json"),
+         "--out-json", str(output), "--out-md", str(markdown),
+         "--schema", str(ROOT / "outputs/schemas/rcm-schema.json")],
+        capture_output=True, text=True, check=False,
+    )
+    assert result.returncode == 2
+    assert "incomplete risk input" in result.stderr and "no output written" in result.stderr
+    assert "Schema validation: PASSED" not in result.stdout
+    assert output.read_bytes() == b"previous reviewed JSON artifact"
+    assert markdown.read_bytes() == b"previous reviewed Markdown artifact"
+
+
 @pytest.mark.parametrize("ambiguous_alias", [False, True])
 def test_real_cli_rejects_partial_input_without_touching_existing_artifacts(tmp_path, ambiguous_alias):
     data=source()
