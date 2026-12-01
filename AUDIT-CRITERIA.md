@@ -52,6 +52,8 @@ RCM Builder is a deterministic, three-stage Python pipeline — **no LLM in the 
 **CO-5**
 - Given the same `--input` and `--it-matrix` files run twice, the two `--out-json` outputs are identical except for the `generated_at` timestamp field.
 - The output JSON validates against `outputs/schemas/rcm-schema.json` before new output is written (enforced by `main()`; `test_run_pipeline_output_validates_against_schema`); a missing schema exits 2 and writes no new artifacts (`test_missing_schema_fails_before_writing_outputs`).
+- **RCM-01 [code]** — The CLI stages JSON and Markdown before replacing either file. A blocked destination leaves prior files in place. On a recoverable publication I/O error, the CLI restores prior files or removes newly published files.
+- **RCM-02 [code]** — The JSON and Markdown CLI works without the workbook dependency and accepts previously produced bound UC6 v1 matrices with matching evidence.
 
 ## 4. Good output / never do
 
@@ -69,7 +71,7 @@ RCM Builder is a deterministic, three-stage Python pipeline — **no LLM in the 
 Honest limits an auditor would reasonably expect this agent to address, that it currently does not (or only partly does):
 
 - **No prompt-injection guidance for the LLM-assisted companion prompt.** `prompts/audit-use-cases/rcm-builder-agent.md` instructs an LLM operator on RCM-building logic but has no explicit instruction to treat risk-description text as *data, not instructions* (OWASP LLM01 — Prompt Injection). If this prompt is ever used to feed an LLM with untrusted third-party risk text (e.g. scraped incident tickets), a crafted description could attempt to steer the model's classification or control design. The deterministic Python pipeline itself is not exposed to this risk — only the parallel prompt-based workflow is.
-- **CI is present, branch protection is not established by this change.** The full 64-test suite runs on PRs on Python 3.11 and 3.12. A green run is version-bound synthetic evidence; repository settings still determine whether merging requires it.
+- **CI is present, branch protection is not established by this change.** The offline test suite runs on PRs on Python 3.11 and 3.12. A green run provides version-bound synthetic evidence. Repository settings still determine whether merging requires it.
 - **Runtime ranges and CI constraints are separate.** `requirements.txt` retains the declared minimums. `constraints-ci.txt` pins all installed test/runtime dependency versions for reproducible CI. This is not a vulnerability assessment or a production dependency policy.
 - **No access control or run-provenance logging.** As a local CLI tool this is by design, but there is nothing recording *who* ran the pipeline with *which* inputs and *when* — relevant if RCM Builder output is later relied upon as audit evidence (see Observability, below).
 - **Fuzzy-dedup similarity threshold (0.65) is not independently stress-tested at the boundary.** Unit tests cover clear-merge and clear-no-merge cases; adversarial or near-threshold inputs (e.g. deliberately reworded risk text intended to dodge deduplication) are not covered.
@@ -172,7 +174,7 @@ preparation for the SAAF symposium on 8 December 2026.
 
 | Acceptance criterion | Verified? | Evidence |
 |---|---|---|
-| **RCM-EXPORT-01 [code]** — The CLI stages both standard exports before replacing either file. A blocked destination leaves prior files in place. On a recoverable publication I/O error, the CLI restores earlier replacements or removes newly published files. | Local synthetic pass | `test_paired_cli_rejects_directory_destination` exercises the CLI with an occupied Markdown destination. `test_paired_cli_rolls_back_second_publication_failure` injects an I/O failure during the second replacement. Both exercise an existing and a new JSON destination. |
-| **RCM-EXPORT-02 [code]** — The JSON and Markdown CLI works without the workbook dependency and accepts previously produced bound UC6 v1 matrices with matching evidence. | Local synthetic pass | `test_paired_cli_writes_both_formats_without_workbook_dependency` checks the serialized formats. `test_previous_bound_matrix_is_verified_and_enriched_from_its_source` checks both exports with `--it-evidence`. |
+| **RCM-01** — Paired export and recovery | Local synthetic pass | `test_paired_cli_rejects_directory_destination` exercises the CLI with an occupied Markdown destination. `test_paired_cli_rolls_back_second_publication_failure` injects an I/O failure during the second replacement. Both exercise an existing and a new JSON destination. |
+| **RCM-02** — Workbook dependency and UC6 v1 compatibility | Local synthetic pass | `test_paired_cli_writes_both_formats_without_workbook_dependency` checks the serialized formats. `test_previous_bound_matrix_is_verified_and_enriched_from_its_source` checks both exports with `--it-evidence`. |
 
 AI assisted this follow-up in preparation for the SAAF symposium on 8 December 2026.

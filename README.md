@@ -410,7 +410,7 @@ The prompt in `prompts/audit-use-cases/rcm-builder-agent.md` is for separate, LL
 
 ## Geteste CI en afhandeling van bestaand werk
 
-`.github/workflows/rcm-tests.yml` voert alle 64 tests uit op Python 3.11 en 3.12,
+`.github/workflows/rcm-tests.yml` draait de offline testsuite op Python 3.11 en 3.12,
 met gepinde Actions, alleen leesrechten en zonder bewaarde checkoutcredentials.
 `constraints-ci.txt` legt de gebruikte testafhankelijkheden vast; installeer lokaal
 met `python -m pip install -r requirements.txt -c constraints-ci.txt` voor dezelfde
