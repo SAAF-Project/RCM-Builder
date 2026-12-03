@@ -75,6 +75,30 @@ JSON output written to: outputs/rcm_output.json
 Markdown output written to: outputs/rcm_output.md
 ```
 
+### Prepare reviewed Markdown or plain-text risk tables
+
+For the semi-structured UC7 intake described in [The Control Freaks plan](https://github.com/SAAF-Project/SAAF-Project/blob/main/plans/hackathon-2/the-control-freaks-uc7-rcm-builder.md), convert one reviewed pipe table to the existing RCM input JSON. The approved UC1 JSON supplies `processes` and optional engagement `context`. Prepare or review those inputs separately before the run.
+
+```text
+| use_case | source_reference | process_id | sub_process_id | objective | cause | event | impact | risk_category |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| UC3 | INC-015 | P-LEDGER | S-REVIEW | Review the approval records | A list is incomplete | A review is missed | An exception stays unresolved | Operational |
+```
+
+```sh
+python tools/scripts/rcm_risk_table.py --table reviewed-risks.md --uc1 approved-uc1.json --out reviewed-rcm-input.json
+python tools/scripts/rcm_uc6_matrix.py reviewed-rcm-input.json review-scope.json
+# Review the exported scope and prepare approved-evidence.json.
+python tools/scripts/rcm_uc6_matrix.py reviewed-rcm-input.json approved-matrix.json --evidence approved-evidence.json
+python tools/scripts/rcm_builder.py --input reviewed-rcm-input.json --it-matrix approved-matrix.json --it-evidence approved-evidence.json
+```
+
+Use the shown header and one contiguous UTF-8 table. Plain-text `.txt` files use the same structure. Use distinct source references for separate risk occurrences in the same use case and process. Cell values are literal text and use ordinary characters without a pipe inside the field. The converter requires an exact UC1 process, sub-process and objective match for every row. It records source references, physical lines and the SHA-256 of the original table in the new JSON. It creates a new file and refuses ambiguous, incomplete or unbound rows. This route accepts reviewed typed tables. Other Markdown or narrative input requires separate mapping and review.
+
+For bound UC6, derive the review scope and matrix from this same converted JSON. Keep the table, UC1 map and generated input together for provenance. A previously bound matrix from a different draft requires a new review even if the risk IDs match. The regular JSON and native workbook routes retain their existing contract.
+
+This addition uses synthetic examples and was prepared with AI assistance for the SAAF symposium on 8 December 2026. Thank you to The Control Freaks for documenting the Stage 1 intake and provenance goals.
+
 ### Export an Excel review matrix or UC8 table
 
 Install the optional workbook dependency with the reviewed pins used for the UC8
