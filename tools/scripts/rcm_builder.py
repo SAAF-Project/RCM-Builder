@@ -441,12 +441,18 @@ def _content_key(risk_statement: str) -> str:
 def _normalize_business_objectives(
     objectives: list[Any],
     start_index: int,
+    *,
+    strict: bool = False,
 ) -> tuple[list[dict[str, str]], int]:
+    if strict and not isinstance(objectives, list):
+        raise RiskInputError("UC1 business_objectives must be an array")
     normalized: list[dict[str, str]] = []
     next_index = start_index
 
     for objective in objectives:
         if isinstance(objective, dict):
+            if strict and "objective_id" in objective:
+                _uc1_string(objective, "objective_id")
             objective_id = objective.get("objective_id") or f"OBJ-{next_index:04d}"
             objective_description = (
                 objective.get("objective_description")
@@ -454,9 +460,13 @@ def _normalize_business_objectives(
                 or ""
             )
         else:
+            if strict and not isinstance(objective, str):
+                raise RiskInputError("UC1 business_objectives entries must be text or objects")
             objective_id = f"OBJ-{next_index:04d}"
             objective_description = str(objective)
 
+        if strict and (not isinstance(objective_description, str) or not objective_description.strip()):
+            raise RiskInputError("UC1 objective description must be a non-empty string")
         normalized.append({
             "objective_id": objective_id,
             "objective_description": objective_description,
@@ -473,7 +483,7 @@ def _uc1_string(record: dict, key: str) -> str:
     return value
 
 
-def parse_context(input_data: dict) -> dict:
+def parse_context(input_data: dict, *, strict_objectives: bool = False) -> dict:
     context = input_data.get("context", {})
     processes = input_data.get("processes", [])
 
@@ -494,6 +504,7 @@ def parse_context(input_data: dict) -> dict:
             objectives, objective_index = _normalize_business_objectives(
                 sp.get("business_objectives", []),
                 objective_index,
+                strict=strict_objectives,
             )
             sub_processes.append({
                 "sub_process_id": child_id,

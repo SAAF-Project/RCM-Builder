@@ -178,3 +178,12 @@ preparation for the SAAF symposium on 8 December 2026.
 | **RCM-02** — Workbook dependency and UC6 v1 compatibility | Local synthetic pass | `test_paired_cli_writes_both_formats_without_workbook_dependency` checks the serialized formats. `test_previous_bound_matrix_is_verified_and_enriched_from_its_source` checks both exports with `--it-evidence`. |
 
 AI assisted this follow-up in preparation for the SAAF symposium on 8 December 2026.
+
+### Reviewed UC7 table intake evidence for CO-1, CO-2 and CO-5
+
+| Acceptance criterion | Verified? | Evidence |
+|---|---|---|
+| **RCM-TABLE-01 [code]** — A reviewed row must resolve to one process, sub-process and objective in the supplied UC1 map. Conversion records the original table's SHA-256, source reference and physical row for every accepted risk. | Local synthetic pass | `test_converted_risks_reach_bound_uc6_and_native_final_rcm` checks traceability through native RCM, including deduplication and a UC6 evidence inventory bound to the converted draft. |
+| **RCM-TABLE-02 [code]** — Invalid, ambiguous and unbound rows or UC1 values stop conversion. A failed conversion or retry preserves previous output. | Local synthetic pass | `tests/test_risk_table_intake.py` exercises these cases using the CLI and files. |
+
+AI assisted this update in preparation for the SAAF symposium on 8 December 2026. Acceptance here covers one reviewed, typed table. Narrative extraction and engagement review remain open under the [original UC7 plan](https://github.com/SAAF-Project/SAAF-Project/blob/main/plans/hackathon-2/the-control-freaks-uc7-rcm-builder.md).
