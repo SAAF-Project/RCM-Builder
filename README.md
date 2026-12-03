@@ -56,9 +56,12 @@ The CLI validates the RCM and stages every requested file before replacing outpu
 files. Output paths must be distinct and preserve the input files. On POSIX, the
 published files have owner-only read and write permissions (`0600`). On a caught
 I/O error during publication, the CLI attempts to restore earlier replacements
-or remove newly published files. Use a single writer per set of output paths.
-Readers can observe the separate replacements during publication. A process or
-machine interruption may require recovery from the staging directories.
+or remove newly published files. On local storage, the CLI locks all destination
+directories before staging. A competing RCM export to any of those directories
+exits without replacing output files. Use a separate directory for each parallel
+run and leave `.rcm-export.lock` in place. Readers can observe the separate
+replacements during publication. A process or machine interruption may require
+recovery from the staging directories.
 
 ### Try it with the sample fixtures
 

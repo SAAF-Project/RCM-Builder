@@ -467,6 +467,61 @@ def test_paired_cli_rejects_directory_destination(paired_cli, existing_json):
     assert not run.stdout
 
 
+def test_paired_cli_preserves_outputs_when_second_directory_is_busy(paired_cli):
+    args, report_json, report_md = paired_cli
+    report_md = report_md.parent / "z-review" / report_md.name
+    args[args.index("--out-md") + 1] = str(report_md)
+    report_md.parent.mkdir()
+    report_json.write_bytes(b"previous JSON")
+    report_md.write_bytes(b"previous Markdown")
+    command = [sys.executable, "-B", *args]
+
+    sentinel = report_md.parent / ".rcm-export.lock"
+    with sentinel.open("a+b") as lock:
+        if os.name == "nt":
+            import msvcrt
+
+            lock.seek(0)
+            msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+
+            fcntl.flock(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        try:
+            refused = subprocess.run(command, capture_output=True, text=True, timeout=30)
+            assert refused.returncode == 2, refused.stdout
+            assert "could not lock RCM output directory" in refused.stderr
+            assert not refused.stdout
+            assert report_json.read_bytes() == b"previous JSON"
+            assert report_md.read_bytes() == b"previous Markdown"
+            assert not list(report_json.parent.glob(".rcm-export-*"))
+            assert not list(report_md.parent.glob(".rcm-export-*"))
+        finally:
+            if os.name == "nt":
+                lock.seek(0)
+                msvcrt.locking(lock.fileno(), msvcrt.LK_UNLCK, 1)
+
+    retry = subprocess.run(command, capture_output=True, text=True, timeout=30)
+    assert retry.returncode == 0, retry.stderr
+    result = json.loads(report_json.read_bytes())
+    assert result["risks"]
+    assert report_md.read_text(encoding="utf-8") == to_markdown_table(result)
+
+
+def test_paired_cli_rejects_reserved_lock_destination(paired_cli):
+    args, report_json, report_md = paired_cli
+    sentinel = report_md.parent / ".rcm-export.lock"
+    sentinel.touch()
+    args[args.index("--out-md") + 1] = str(sentinel)
+
+    run = subprocess.run([sys.executable, "-B", *args], capture_output=True, text=True, timeout=30)
+
+    assert run.returncode == 2
+    assert "reserved for the RCM export lock" in run.stderr
+    assert sentinel.read_bytes() == b""
+    assert not report_json.exists()
+
+
 @pytest.mark.parametrize("existing_json", [True, False])
 def test_paired_cli_rolls_back_second_publication_failure(paired_cli, monkeypatch, capsys, existing_json):
     args, report_json, report_md = paired_cli

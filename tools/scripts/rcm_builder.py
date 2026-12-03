@@ -9,9 +9,11 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
+import stat
 import sys
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager, suppress
 from datetime import datetime, timezone
 from pathlib import Path
 from shutil import copy2, rmtree
@@ -19,6 +21,8 @@ from tempfile import mkdtemp
 from typing import Any
 
 from rapidfuzz import fuzz
+
+_EXPORT_LOCK_NAME = ".rcm-export.lock"
 
 _RISK_STMT_RE = re.compile(
     r"As a result of (.+), there is a risk that (.+), leading to (.+)\.",
@@ -1533,6 +1537,8 @@ def run_pipeline(input_data: dict, it_matrix: dict, *, it_evidence: dict | None 
 
 def _validate_export_paths(outputs: tuple[Path, ...], sources: tuple[Path, ...]) -> tuple[Path, ...]:
     resolved = tuple(path.resolve() for path in outputs)
+    if any(path.name.casefold() == _EXPORT_LOCK_NAME for path in (*outputs, *resolved)):
+        raise ValueError(f"{_EXPORT_LOCK_NAME} is reserved for the RCM export lock")
     if any(path.exists() and not path.is_file() for path in resolved):
         raise ValueError("RCM output paths must be regular files")
     for index, output in enumerate(resolved):
@@ -1545,6 +1551,43 @@ def _validate_export_paths(outputs: tuple[Path, ...], sources: tuple[Path, ...])
     return resolved
 
 
+@contextmanager
+def _lock_export_directory(directory: Path):
+    lock_path = directory / _EXPORT_LOCK_NAME
+
+    def open_private(path, flags):
+        flags |= getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+        return os.open(path, flags, 0o600)
+
+    with ExitStack() as handle:
+        try:
+            if lock_path.is_symlink():
+                raise OSError("an RCM lock cannot be a symbolic link")
+            lock = handle.enter_context(open(lock_path, "a+b", opener=open_private))
+            if not stat.S_ISREG(os.fstat(lock.fileno()).st_mode):
+                raise OSError("an RCM lock must be a regular file")
+            if os.name == "nt":
+                import msvcrt
+
+                lock.seek(0)
+                msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+
+                fcntl.flock(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError as exc:
+            raise OSError(f"could not lock RCM output directory '{directory}': {exc}") from exc
+
+        try:
+            yield
+        finally:
+            if os.name == "nt":
+                # Close the descriptor even when an explicit unlock fails.
+                with suppress(OSError):
+                    lock.seek(0)
+                    msvcrt.locking(lock.fileno(), msvcrt.LK_UNLCK, 1)
+
+
 def _write_exports(paths: tuple[Path, ...], payloads: tuple[bytes, ...]) -> None:
     # Stage every payload and its rollback copy on that destination's filesystem.
     retained = set()
@@ -1554,9 +1597,16 @@ def _write_exports(paths: tuple[Path, ...], payloads: tuple[bytes, ...]) -> None
             rmtree(folder, ignore_errors=True)
 
     with ExitStack() as pending:
+        locked_directories = set()
+        for directory in sorted({path.parent for path in paths}):
+            directory.mkdir(parents=True, exist_ok=True)
+            info = directory.stat()
+            identity = (info.st_dev, info.st_ino)
+            if identity not in locked_directories:
+                pending.enter_context(_lock_export_directory(directory))
+                locked_directories.add(identity)
         staged = []
         for path, payload in zip(paths, payloads, strict=True):
-            path.parent.mkdir(parents=True, exist_ok=True)
             folder = Path(mkdtemp(prefix=".rcm-export-", dir=path.parent))
             pending.callback(remove_stage, folder)
             temporary = folder / "export"
