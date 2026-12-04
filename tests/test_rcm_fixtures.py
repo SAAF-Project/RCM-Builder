@@ -5,6 +5,7 @@ structured synthetic fixture defines expected categories explicitly; it does not
 claim that the deterministic pipeline interprets arbitrary Dutch incident prose.
 """
 import json
+from copy import deepcopy
 import subprocess
 import sys
 from pathlib import Path
@@ -25,10 +26,10 @@ def find_risk(rcm, *, source_id):
     return matches[0]
 
 
-def run_pipeline(tmp_path):
+def run_pipeline(tmp_path, source=FIXTURE):
     # Address the generated control IDs using stage 2; expected IT/IPE results
     # are asserted independently below, never copied from stage 3.
-    draft = build_draft_rcm(json.loads(FIXTURE.read_text()))
+    draft = build_draft_rcm(json.loads(source.read_text()))
     treasury = find_risk(draft, source_id="R-10")
     matrix = {"it_dependency_matrix": [{
         "control_id": control["control_id"], "system_name": "Synthetic treasury export",
@@ -42,7 +43,7 @@ def run_pipeline(tmp_path):
     matrix_path.write_text(json.dumps(matrix))
     output = tmp_path / "rcm.json"
     subprocess.run([sys.executable, str(ROOT / "tools/scripts/rcm_builder.py"),
-                    "--input", str(FIXTURE), "--it-matrix", str(matrix_path),
+                    "--input", str(source), "--it-matrix", str(matrix_path),
                     "--out-json", str(output), "--out-md", str(tmp_path / "rcm.md"),
                     "--schema", str(SCHEMA)], check=True, capture_output=True, text=True)
     return json.loads(output.read_text())
@@ -58,6 +59,26 @@ def test_dedup_merges_within_same_context(tmp_path):
 def test_dedup_does_not_cross_process_boundary(tmp_path):
     rcm = run_pipeline(tmp_path)
     assert find_risk(rcm, source_id="R-03") is not find_risk(rcm, source_id="R-01")
+
+
+def test_dedup_preserves_distinct_business_objectives(tmp_path):
+    inputs = json.loads(FIXTURE.read_text())
+    extra = deepcopy(inputs["use_cases"][0])
+    extra.update(id="UC-R-01-FRAUD-PREVENTION", objective="Prevent and investigate fraudulent journal postings")
+    extra["risks"][0]["source_reference"] = "R-01-OTHER-OBJECTIVE"
+    inputs["use_cases"].append(extra)
+    source = tmp_path / "two-objectives.json"
+    source.write_text(json.dumps(inputs))
+    rcm = run_pipeline(tmp_path, source)
+
+    revenue = find_risk(rcm, source_id="R-01")["stage1"]
+    fraud = find_risk(rcm, source_id="R-01-OTHER-OBJECTIVE")["stage1"]
+    assert revenue["objective_id"] and fraud["objective_id"]
+    assert revenue["objective_id"] != fraud["objective_id"]
+    assert revenue["objective"] == inputs["use_cases"][0]["objective"]
+    assert fraud["objective"] == extra["objective"]
+    assert revenue["source_references"] == ["R-01", "R-02"]
+    assert fraud["source_references"] == ["R-01-OTHER-OBJECTIVE"]
 
 
 def test_missing_it_matrix_entry_derives_uc6_risk(tmp_path):

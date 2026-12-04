@@ -416,7 +416,7 @@ Known limitations, as far as they can be read from the code and this README:
 
 - Scoring is rule-based. Inherent risk starts from fixed default scores per risk category (see *Risk Scoring*), so it reflects the taxonomy, not an assessment of the entity.
 - Controls are designed by rules from the risk text. They are proposals, not tested controls.
-- Deduplication uses fuzzy text matching (default threshold 0.65, same process context required). Near-threshold rewordings may merge or split wrongly.
+- Deduplication uses fuzzy text matching (default threshold 0.65) within the same process, sub-process and stated business objective. Risks for different objectives stay separate, even when their descriptions match. Missing business objectives and near-threshold rewordings still need human review.
 - UC6-derived IT risks get fixed placeholder scores (impact 4, likelihood 3).
 - The pipeline only knows what is in the input files. It does not check whether the inputs are complete.
 - TODO(owner): add any other limitations you know of (for example, input volumes or risk categories not tested).
