@@ -29,7 +29,7 @@ def cells(line: str, number: int) -> list[str]:
     return parts
 
 
-def process_index(context: dict) -> dict:
+def process_index(context: dict) -> dict[tuple[str, str], dict[str, str]]:
     engagement = context.get('context', {})
     if set(context) - {'context', 'processes'} or not isinstance(engagement, dict):
         raise ValueError('UC1 file must contain only an optional context and the processes list')
@@ -48,7 +48,7 @@ def process_index(context: dict) -> dict:
                 identifier = objective['objective_id']
                 if objective_ids.setdefault(description, identifier) != identifier:
                     raise ValueError(f'UC1 objective description is ambiguous for {key!r}: {description!r}')
-            index[key] = set(objective_ids)
+            index[key] = objective_ids
     return index
 
 
@@ -79,14 +79,15 @@ def convert(raw: bytes, source_name: str, context: dict) -> dict:
         reference, pid, cid = (fields[key] for key in ('source_reference', 'process_id', 'sub_process_id'))
         if use_case not in USE_CASES or fields['risk_category'] not in CATEGORIES:
             raise ValueError(f'line {number}: unsupported use case or risk category')
-        identity = (use_case, reference, pid, cid)
-        if identity in seen:
-            raise ValueError(f'line {number}: duplicate risk source occurrence')
-        seen.add(identity)
-        if fields['objective'] not in index.get((pid, cid), set()):
+        objective_id = index.get((pid, cid), {}).get(fields['objective'])
+        if objective_id is None:
             raise ValueError(f'line {number}: process, sub-process and objective do not match the reviewed UC1 map')
+        identity = (use_case, reference, pid, cid, objective_id)
+        if identity in seen:
+            raise ValueError(f'line {number}: duplicate risk source occurrence for this business objective')
+        seen.add(identity)
         source_rows.append({'use_case': use_case, 'source_reference': reference, 'process_id': pid,
-                            'sub_process_id': cid, 'line': number})
+                            'sub_process_id': cid, 'objective_id': objective_id, 'line': number})
         cases.append({'id': use_case, 'process_id': pid, 'sub_process_id': cid, 'objective': fields['objective'], 'risks': [fields]})
     return {**context, 'use_cases': cases,
             'metadata': {'source': source_name, 'source_sha256': source_digest, 'source_rows': source_rows,
