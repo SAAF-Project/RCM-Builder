@@ -948,13 +948,15 @@ def deduplicate_risks(
         stmt_key = _content_key(risk.get("risk_statement", ""))
         merged = False
         for canon in canonical:
-            score = fuzz.token_sort_ratio(stmt_key, _content_key(canon["risk_statement"]))
-            # Missing sub-process metadata must not erase a known process boundary.
+            # Similar descriptions can support distinct objectives or process boundaries.
             same_context = (
                 canon.get("process_id", "") == risk.get("process_id", "")
                 and canon.get("sub_process_id", "") == risk.get("sub_process_id", "")
+                and (canon.get("objective") or "") == (risk.get("objective") or "")
             )
-            if same_context and score >= similarity_threshold * 100:
+            if same_context and fuzz.token_sort_ratio(
+                stmt_key, _content_key(canon["risk_statement"])
+            ) >= similarity_threshold * 100:
                 source_use_cases = list(risk.get("source_use_cases", []))
                 if not source_use_cases and risk.get("source_use_case"):
                     source_use_cases = [risk["source_use_case"]]
