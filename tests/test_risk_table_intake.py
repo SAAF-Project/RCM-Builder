@@ -104,6 +104,42 @@ def test_unreadable_or_unbound_rows_publish_no_partial_input(tmp_path, inputs, r
     assert not converted.exists()
 
 
+def test_same_reference_keeps_two_objectives_through_normal_cli(tmp_path, inputs):
+    uc1, lines = inputs
+    source = json.loads(uc1.read_bytes())
+    second_objective = "Record separate sign-off for the reviewed ledger"
+    source["processes"][0]["sub_processes"][0]["business_objectives"].append({
+        "objective_id": "OBJ-1999", "objective_description": second_objective,
+    })
+    uc1.write_text(json.dumps(source))
+    table = tmp_path / "two-reviewed-rows.md"
+    first_row = lines[2]
+    second_row = first_row.replace("Review the approval records", second_objective)
+    table.write_text("\n".join([*lines[:2], first_row, second_row]))
+
+    converted = tmp_path / "approved-input.json"
+    result = converter(table, uc1, converted)
+    assert result.returncode == 0, result.stderr
+    payload = json.loads(converted.read_bytes())
+    assert payload["metadata"]["source_sha256"] == sha256(table.read_bytes()).hexdigest()
+    assert [(entry["line"], entry["source_reference"], entry["objective_id"])
+            for entry in payload["metadata"]["source_rows"]] == [
+        (3, "FIND-001", "OBJ-1001"), (4, "FIND-001", "OBJ-1999"),
+    ]
+
+    empty_matrix = tmp_path / "empty-it-matrix.json"
+    empty_matrix.write_text(json.dumps({"it_dependency_matrix": []}))
+    output = tmp_path / "rcm.json"
+    result = run("rcm_builder.py", "--input", converted, "--it-matrix", empty_matrix,
+                 "--out-json", output, "--out-md", tmp_path / "rcm.md")
+    assert result.returncode == 0, result.stderr
+    risks = [risk for risk in json.loads(output.read_bytes())["risks"]
+             if not risk["stage1"].get("uc6_generated")]
+    assert len({risk["risk_id"] for risk in risks}) == len(risks) == 2
+    assert {risk["stage1"]["objective_id"] for risk in risks} == {"OBJ-1001", "OBJ-1999"}
+    assert all(risk["stage1"]["source_references"] == ["FIND-001"] for risk in risks)
+
+
 def test_existing_conversion_is_preserved_and_text_objectives_are_supported(tmp_path, inputs):
     uc1, lines = inputs
     map_data = json.loads(uc1.read_bytes())
