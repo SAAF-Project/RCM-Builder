@@ -430,7 +430,7 @@ The prompt in `prompts/audit-use-cases/rcm-builder-agent.md` is for separate, LL
 ## Maintainer, licence and plan
 
 - **Maintainer(s):** TODO(owner): name the maintainer(s) and the SAAF session / team (developer + auditor).
-- **Licence:** TODO(owner): licence to be decided by Stichting SAAF.
+- **Licence:** The [MIT licence](LICENSE) covers Mathijs Schouten’s own contributions. Other authors retain their rights. Check the terms for standards and examples separately.
 - **Plans:** related use-case 7 plans in SAAF-Project are [`plans/hackathon-2/the-control-freaks-uc7-rcm-builder.md`](https://github.com/SAAF-Project/SAAF-Project/blob/main/plans/hackathon-2/the-control-freaks-uc7-rcm-builder.md) and [`plans/hackathon-2/frank-van-dissel-uc7-rcm-builder.md`](https://github.com/SAAF-Project/SAAF-Project/blob/main/plans/hackathon-2/frank-van-dissel-uc7-rcm-builder.md). The implementation plan is [`docs/superpowers/plans/2026-04-21-rcm-builder.md`](docs/superpowers/plans/2026-04-21-rcm-builder.md). TODO(owner): confirm which plan this repository implements.
 - **Audit criteria:** `AUDIT-CRITERIA.md` is proposed in PR #3 (issue #2).
 
