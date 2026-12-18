@@ -1,16 +1,6 @@
-This MIT licence covers Mathijs Schouten’s original contributions to the
-software and associated documentation in RCM-Builder as present at the
-revision below, to the extent he holds the rights. Other authors retain
-their rights. Existing licences and third-party notices continue to apply.
-
-Source revision: 04a6471285d9449f7e9724ab4890b8efd1816ef6
-
-This grant excludes external standards, reference texts and third-party
-examples.
-
 MIT License
 
-Copyright (c) 2026 Mathijs Schouten
+Copyright (c) 2026 Mathijs Schouten (original contributions only, see NOTICE.md)
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
